@@ -526,6 +526,12 @@ class RequirementsScanner(QThread):
         
         self.finished.emit(dependencies)
 
+def resource_path(relative_path):
+    if hasattr(sys, '_MEIPASS'):
+        return os.path.join(sys._MEIPASS, relative_path)
+    else:
+        return os.path.join(os.path.dirname(__file__), relative_path)
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -536,6 +542,7 @@ class MainWindow(QMainWindow):
         self.setup_ui()
         self.apply_theme()
         self.setup_tray()
+        self.setWindowIcon(QIcon(resource_path("icon.ico")))
         
         logging.basicConfig(level=logging.DEBUG)
         self.logger = logging.getLogger(__name__)
@@ -1112,8 +1119,17 @@ VSVersionInfo(
                 cmd.append('--onefile')
             if config['no_console']:
                 cmd.append('--windowed')
+            else:
+                cmd.append('--console')
             if config['icon_path']:
-                cmd.append(f"--icon={config['icon_path']}")
+                icon_path = config['icon_path']
+                if not os.path.isabs(icon_path):
+                    icon_path = os.path.join(os.path.dirname(config['script_path']), icon_path)
+                if os.path.exists(icon_path):
+                    cmd.append(f"--icon={icon_path}")
+                    self.console.append_message(f"Set icon: {icon_path}", "DEBUG")
+                else:
+                    self.console.append_message(f"Icon file not found: {icon_path}", "WARNING")
             if config['output_dir']:
                 cmd.append(f"--distpath={config['output_dir']}")
             if config['admin_access']:
@@ -1140,9 +1156,36 @@ VSVersionInfo(
                 if binary.strip():
                     cmd.append(f"--add-binary={binary.strip()}")
                     
+            # Handle data files: Source from script directory, normalize paths
+            separator = ';' if sys.platform == "win32" else ':'
+            script_dir = os.path.dirname(config['script_path'])
             for data in config['data_files']:
                 if data.strip():
-                    cmd.append(f"--add-data={data.strip()}")
+                    parts = data.strip().split(separator)
+                    if len(parts) == 1:
+                        source = parts[0].strip()
+                        if not os.path.isabs(source):
+                            source = os.path.join(script_dir, source)
+                        source = os.path.normpath(source)  # Normalize to avoid mixed slashes
+                        if source and os.path.exists(source):
+                            data_entry = f"{source}{separator}."
+                            cmd.append(f"--add-data={data_entry}")
+                            self.console.append_message(f"Added data file: {data_entry}", "DEBUG")
+                        else:
+                            self.console.append_message(f"Data file not found: {source}", "WARNING")
+                    elif len(parts) >= 2:
+                        source, dest = parts[0].strip(), parts[1].strip()
+                        if not os.path.isabs(source):
+                            source = os.path.join(script_dir, source)
+                        source = os.path.normpath(source)  # Normalize to avoid mixed slashes
+                        if source and dest and os.path.exists(source):
+                            data_entry = f"{source}{separator}{dest}"
+                            cmd.append(f"--add-data={data_entry}")
+                            self.console.append_message(f"Added data file: {data_entry}", "DEBUG")
+                        else:
+                            self.console.append_message(f"Invalid data file entry: {data}", "WARNING")
+                    else:
+                        self.console.append_message(f"Malformed data file entry: {data}", "WARNING")
                     
             self.console.append_message("Running PyInstaller with command:", "INFO")
             self.console.append_message(" ".join(cmd), "DEBUG")
