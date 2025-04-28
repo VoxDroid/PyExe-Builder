@@ -150,7 +150,9 @@ PyExe-Builder/
 
 ## 🌟 Contributing
 
-We welcome contributions! Here’s how to get started:
+We welcome contributions! Please read our [Contributing Guide](CONTRIBUTING.md) for details on how to contribute, and review our [Code of Conduct](CODE_OF_CONDUCT.md) to ensure a positive and inclusive community.
+
+To get started:
 
 1. **Fork the Repository**: Click "Fork" on GitHub.
 2. **Clone Your Fork**:
@@ -179,6 +181,8 @@ We welcome contributions! Here’s how to get started:
 ---
 
 ## 🐛 Issues and Support
+
+For support, please refer to our [Support Guide](SUPPORT.md). If you encounter security issues, please review our [Security Policy](SECURITY.md).
 
 Found a bug? Have a question?
 
