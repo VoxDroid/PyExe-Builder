@@ -102,6 +102,7 @@ class _FakePipProc:
         polls_before_done: int = 0,
     ) -> None:
         self.pid = 42424
+        self.args = ["pip"]
         self.returncode = returncode
         self._stdout = stdout
         self._stderr = stderr
