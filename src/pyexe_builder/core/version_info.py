@@ -80,9 +80,11 @@ def write_version_info_file(
         dir=str(target_dir),
     )
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(content)
+        handle = os.fdopen(fd, "w", encoding="utf-8")
     except Exception:
+        os.close(fd)
         Path(tmp_name).unlink(missing_ok=True)
         raise
+    with handle:
+        handle.write(content)
     return Path(tmp_name)

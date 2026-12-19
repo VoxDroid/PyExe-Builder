@@ -249,7 +249,7 @@ def test_validation_extra_edge_branches(
     orig_exists = Path.exists
 
     def _fake_exists(self: Path) -> bool:
-        if str(self) == "/tmp/bad:path/normal.txt":
+        if "bad:path" in str(self):
             return True
         return orig_exists(self)
 
