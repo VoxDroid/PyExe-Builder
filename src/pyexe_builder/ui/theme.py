@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from pyexe_builder.core.resources import icon_path
+
 """Precision Workbench theme tokens and QSS builder for PyExe-Builder.
 
 Palette architecture:
@@ -9,7 +11,7 @@ Palette architecture:
     hairline dividers (#D6D3CB), high-contrast control borders (#858075), charcoal ink
     (#161614), and deep precision copper accent (#AD4318).
   - Dark ("Graphite Bench"): matte graphite canvas (#141413), elevated slate cards
-    (#1C1C1A), hairline dividers (#2E2D2A), accessible control borders (#706D65),
+    (#1C1C1A), hairline dividers (#2E2D2A), accessible control borders (#7A776F),
     off-white ink (#F2F0EA), and forge copper accents (#E67848 text / #B84A1E fill).
 
 All foreground/background pairs maintain WCAG 2.1 AA contrast ratios (>= 4.5:1 text,
@@ -43,6 +45,7 @@ class ThemeTokens:
     logo_bg: str
     logo_border: str
     console_info: str
+    console_success: str
     console_warn: str
     console_error: str
     console_debug: str
@@ -73,6 +76,7 @@ LIGHT_THEME = ThemeTokens(
     logo_bg="transparent",
     logo_border="transparent",
     console_info="#E6E4DC",
+    console_success="#4ADE80",
     console_warn="#FBBF24",
     console_error="#F87171",
     console_debug="#A8A49B",
@@ -86,7 +90,7 @@ DARK_THEME = ThemeTokens(
     surface_alt="#242421",
     console_bg="#10100F",
     border="#2E2D2A",
-    border_strong="#706D65",
+    border_strong="#7A776F",
     ink="#F2F0EA",
     ink_secondary="#B8B5AB",
     ink_muted="#9C998F",
@@ -103,6 +107,7 @@ DARK_THEME = ThemeTokens(
     logo_bg="#2A2926",
     logo_border="#44423D",
     console_info="#E6E4DC",
+    console_success="#4ADE80",
     console_warn="#FBBF24",
     console_error="#F87171",
     console_debug="#9C998F",
@@ -125,17 +130,21 @@ def build_stylesheet(
     *,
     font_family: str = "JetBrainsMono Nerd Font",
     font_size: int = 12,
+    check_icon_url: str | None = None,
 ) -> str:
     """Compile the complete Qt stylesheet from ThemeTokens and font settings."""
     clamped = max(10, min(16, font_size))
     small = max(10, clamped - 1)
     title_size = clamped + 3
+    check_path = check_icon_url if check_icon_url is not None else icon_path("check.png").as_posix()
+    check_rule = f'image: url("{check_path}");' if check_path else ""
 
     return f"""
 QWidget {{
     background-color: {theme.canvas};
     color: {theme.ink};
-    font-family: "{font_family}", "JetBrains Mono", "Consolas", monospace;
+    font-family: "{font_family}", "JetBrains Mono", "Consolas",
+        "Noto Sans CJK JP", "Malgun Gothic", "Yu Gothic UI", monospace;
     font-size: {clamped}px;
 }}
 
@@ -192,7 +201,7 @@ QTabBar::tab {{
     border-bottom: none;
     border-top-left-radius: 5px;
     border-top-right-radius: 5px;
-    padding: 8px 14px;
+    padding: 6px 9px;
     margin-right: 3px;
     font-weight: 500;
 }}
@@ -207,6 +216,15 @@ QTabBar::tab:selected {{
     color: {theme.ink};
     border-top: 2px solid {theme.accent};
     font-weight: 600;
+}}
+
+QTabBar::tab:focus {{
+    border: 2px solid {theme.accent};
+}}
+
+QTabBar::tab:disabled {{
+    color: {theme.ink_muted};
+    background-color: {theme.surface_alt};
 }}
 
 QGroupBox {{
@@ -234,6 +252,10 @@ QLabel {{
     color: {theme.ink};
 }}
 
+QLabel:disabled {{
+    color: {theme.ink_muted};
+}}
+
 QLabel#MutedLabel {{
     color: {theme.ink_muted};
     font-size: {small}px;
@@ -257,6 +279,7 @@ QLineEdit, QPlainTextEdit, QComboBox, QSpinBox {{
 
 QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QSpinBox:focus {{
     border: 2px solid {theme.accent};
+    padding: 5px 8px;
 }}
 
 QLineEdit:disabled, QPlainTextEdit:disabled, QComboBox:disabled, QSpinBox:disabled {{
@@ -283,6 +306,14 @@ QCheckBox {{
     spacing: 8px;
 }}
 
+QCheckBox:focus {{
+    color: {theme.accent};
+}}
+
+QCheckBox:disabled {{
+    color: {theme.ink_muted};
+}}
+
 QCheckBox::indicator {{
     width: 16px;
     height: 16px;
@@ -294,6 +325,16 @@ QCheckBox::indicator {{
 QCheckBox::indicator:checked {{
     background-color: {theme.accent_fill};
     border-color: {theme.accent_fill};
+    {check_rule}
+}}
+
+QCheckBox::indicator:focus {{
+    border: 2px solid {theme.accent};
+}}
+
+QCheckBox::indicator:disabled {{
+    background-color: {theme.surface_alt};
+    border-color: {theme.border};
 }}
 
 QPushButton {{
@@ -301,13 +342,18 @@ QPushButton {{
     color: {theme.ink};
     border: 1px solid {theme.border_strong};
     border-radius: 5px;
-    padding: 7px 14px;
+    padding: 7px 12px;
     font-weight: 500;
 }}
 
 QPushButton:hover {{
     background-color: {theme.surface_alt};
     border-color: {theme.ink_secondary};
+}}
+
+QPushButton:focus {{
+    border: 2px solid {theme.accent};
+    padding: 6px 11px;
 }}
 
 QPushButton:pressed {{
@@ -325,12 +371,17 @@ QPushButton#PrimaryButton {{
     color: {theme.accent_ink};
     border: 1px solid {theme.accent_fill};
     font-weight: 600;
-    padding: 9px 18px;
+    padding: 8px 16px;
 }}
 
 QPushButton#PrimaryButton:hover {{
     background-color: {theme.accent_hover};
     border-color: {theme.accent_hover};
+}}
+
+QPushButton#PrimaryButton:focus {{
+    border: 2px solid {theme.ink};
+    padding: 7px 15px;
 }}
 
 QPushButton#PrimaryButton:pressed {{
@@ -349,10 +400,20 @@ QPushButton#DangerButton {{
     color: {theme.error};
     border: 1px solid {theme.error};
     font-weight: 600;
-    padding: 9px 16px;
+    padding: 8px 14px;
 }}
 
 QPushButton#DangerButton:hover {{
+    background-color: {theme.error};
+    color: {theme.error_ink};
+}}
+
+QPushButton#DangerButton:focus {{
+    border: 2px solid {theme.error};
+    padding: 7px 13px;
+}}
+
+QPushButton#DangerButton:pressed {{
     background-color: {theme.error};
     color: {theme.error_ink};
 }}
@@ -372,26 +433,48 @@ QTextEdit#ConsoleOutput, QPlainTextEdit#CommandPreview {{
     font-size: {small}px;
 }}
 
-QTextEdit#ConsoleOutput QScrollBar:vertical,
-QPlainTextEdit#CommandPreview QScrollBar:vertical {{
-    background: {theme.console_bg};
+QScrollBar:vertical {{
+    background: {theme.surface_alt};
     width: 10px;
     margin: 2px;
     border-radius: 4px;
 }}
 
-QTextEdit#ConsoleOutput QScrollBar::handle:vertical,
-QPlainTextEdit#CommandPreview QScrollBar::handle:vertical {{
-    background: #44423D;
+QScrollBar::handle:vertical {{
+    background: {theme.border_strong};
     min-height: 24px;
     border-radius: 4px;
 }}
 
-QTextEdit#ConsoleOutput QScrollBar::add-line:vertical,
-QTextEdit#ConsoleOutput QScrollBar::sub-line:vertical,
-QPlainTextEdit#CommandPreview QScrollBar::add-line:vertical,
-QPlainTextEdit#CommandPreview QScrollBar::sub-line:vertical {{
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
     height: 0px;
+}}
+
+QScrollBar:horizontal {{
+    background: {theme.surface_alt};
+    height: 10px;
+    margin: 2px;
+    border-radius: 4px;
+}}
+
+QScrollBar::handle:horizontal {{
+    background: {theme.border_strong};
+    min-width: 24px;
+    border-radius: 4px;
+}}
+
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
+    width: 0px;
+}}
+
+QTextEdit#ConsoleOutput QScrollBar:vertical,
+QPlainTextEdit#CommandPreview QScrollBar:vertical {{
+    background: {theme.console_bg};
+}}
+
+QTextEdit#ConsoleOutput QScrollBar::handle:vertical,
+QPlainTextEdit#CommandPreview QScrollBar::handle:vertical {{
+    background: {theme.border_strong};
 }}
 
 QProgressBar {{
@@ -402,7 +485,7 @@ QProgressBar {{
 }}
 
 QProgressBar::chunk {{
-    background-color: {theme.accent_fill};
+    background-color: {theme.accent};
     border-radius: 3px;
 }}
 
@@ -420,11 +503,40 @@ QFrame#InfoCard {{
 
 QSplitter::handle {{
     background-color: {theme.border};
-    width: 1px;
+    width: 4px;
+}}
+
+QSplitter::handle:hover {{
+    background-color: {theme.accent};
 }}
 
 QScrollArea {{
     border: none;
     background-color: transparent;
+}}
+
+QMenu {{
+    background-color: {theme.surface};
+    color: {theme.ink};
+    border: 1px solid {theme.border_strong};
+    padding: 4px;
+}}
+
+QMenu::item {{
+    padding: 5px 16px;
+    border-radius: 4px;
+}}
+
+QMenu::item:selected {{
+    background-color: {theme.accent_tint};
+    color: {theme.accent};
+}}
+
+QToolTip {{
+    background-color: {theme.console_bg};
+    color: {theme.console_info};
+    border: 1px solid {theme.border_strong};
+    padding: 4px 8px;
+    border-radius: 4px;
 }}
 """

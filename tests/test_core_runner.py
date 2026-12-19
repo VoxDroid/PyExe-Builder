@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import os
+import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -13,6 +16,7 @@ from pyexe_builder.core.models import BuildConfig, BuildStatus
 from pyexe_builder.core.runner import (
     SubprocessBuildRunner,
     _infer_log_level,
+    _terminate_process_tree,
     install_requirements_subprocess,
 )
 
@@ -89,37 +93,112 @@ def test_runner_live_cancel_is_nonblocking(tmp_path: Path) -> None:
     assert res.status == BuildStatus.CANCELLED
 
 
+class _FakePipProc:
+    def __init__(
+        self,
+        returncode: int = 0,
+        stdout: str = "",
+        stderr: str = "",
+        polls_before_done: int = 0,
+    ) -> None:
+        self.pid = 42424
+        self.returncode = returncode
+        self._stdout = stdout
+        self._stderr = stderr
+        self._polls_left = polls_before_done
+        self.killed = False
+        self.terminated = False
+
+    def poll(self) -> int | None:
+        if self._polls_left > 0:
+            self._polls_left -= 1
+            return None
+        return self.returncode
+
+    def communicate(self) -> tuple[str, str]:
+        return self._stdout, self._stderr
+
+    def kill(self) -> None:
+        self.killed = True
+
+    def terminate(self) -> None:
+        self.terminated = True
+
+
 def test_install_requirements_subprocess(monkeypatch: pytest.MonkeyPatch) -> None:
     seen_cmds: list[list[str]] = []
 
-    def fake_run(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+    def fake_popen(cmd: list[str], **_kwargs: object) -> _FakePipProc:
         seen_cmds.append(cmd)
-        if cmd[-1] == "goodpkg":
-            return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
-        if cmd[-1] == "timeoutpkg":
-            raise subprocess.TimeoutExpired(cmd, timeout=1)
-        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="not found")
+        pkg = cmd[-1]
+        if pkg == "goodpkg":
+            return _FakePipProc(returncode=0, stdout="ok")
+        if pkg == "timeoutpkg":
+            return _FakePipProc(returncode=1, polls_before_done=100)
+        if pkg == "oserrpkg":
+            raise OSError("cannot exec pip")
+        if pkg == "midcancelpkg":
+            return _FakePipProc(returncode=1, polls_before_done=100)
+        return _FakePipProc(returncode=1, stderr="not found")
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
     logs: list[tuple[str, str]] = []
 
     ok, failed = install_requirements_subprocess(
-        ["goodpkg", "--extra-index-url=https://evil.example", "badpkg", "timeoutpkg"],
+        [
+            "goodpkg",
+            "--extra-index-url=https://evil.example",
+            "badpkg",
+            "oserrpkg",
+            "timeoutpkg",
+        ],
         python_executable="/usr/bin/python3",
         on_log=lambda m, lvl: logs.append((m, lvl)),
+        timeout_seconds=0.01,
     )
     assert not ok
-    assert failed == ["--extra-index-url=https://evil.example", "badpkg", "timeoutpkg"]
+    assert failed == [
+        "--extra-index-url=https://evil.example",
+        "badpkg",
+        "oserrpkg",
+        "timeoutpkg",
+    ]
     assert ["/usr/bin/python3", "-m", "pip", "install", "--", "goodpkg"] in seen_cmds
-    assert any("Rejected unsafe pip flag" in msg for msg, _ in logs)
+    assert any("Rejected unsafe pip requirement" in msg for msg, _ in logs)
+    assert any("timed out" in msg for msg, _ in logs)
 
-    # Cancel check aborts immediately
+    # Pre-launch cancel check aborts immediately
     ok_cancel, _ = install_requirements_subprocess(
         ["goodpkg"],
         cancel_check=lambda: True,
         on_log=lambda m, lvl: logs.append((m, lvl)),
     )
     assert not ok_cancel
+
+    # Mid-install cancel inside poll loop (with and without on_log)
+    checks = iter([False, True])
+    ok_mid, _ = install_requirements_subprocess(
+        ["midcancelpkg"],
+        cancel_check=lambda: next(checks, True),
+        on_log=lambda m, lvl: logs.append((m, lvl)),
+    )
+    assert not ok_mid
+
+    checks2 = iter([False, True])
+    ok_mid_nolog, _ = install_requirements_subprocess(
+        ["midcancelpkg"],
+        cancel_check=lambda: next(checks2, True),
+    )
+    assert not ok_mid_nolog
+
+    # Timeout without on_log + Windows creationflags branch
+    monkeypatch.setattr(os, "name", "nt")
+    ok_to_nolog, failed_to_nolog = install_requirements_subprocess(
+        ["timeoutpkg"],
+        timeout_seconds=0.01,
+    )
+    assert not ok_to_nolog
+    assert failed_to_nolog == ["timeoutpkg"]
 
 
 def test_end_to_end_pyinstaller_build(tmp_path: Path) -> None:
@@ -162,11 +241,6 @@ def test_runner_terminate_process_tree_and_edge_branches(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    import os
-    import shutil
-
-    from pyexe_builder.core.runner import _terminate_process_tree
-
     class FakeProc:
         def __init__(self, pid: int = 99999) -> None:
             self.pid = pid
@@ -190,20 +264,36 @@ def test_runner_terminate_process_tree_and_edge_branches(
             self._polled = 0
             return 0
 
-    # Windows non-force and force paths
+    # Windows non-force (no CTRL_BREAK_EVENT, CTRL_BREAK_EVENT success, CTRL_BREAK_EVENT OSError)
     fp = FakeProc()
     monkeypatch.setattr(os, "name", "nt")
     _terminate_process_tree(fp, force=False)  # type: ignore[arg-type]
     assert fp.terminated
+
+    monkeypatch.setattr(signal, "CTRL_BREAK_EVENT", 1, raising=False)
+    killed_sigs: list[tuple[int, int]] = []
+    monkeypatch.setattr(os, "kill", lambda pid, sig: killed_sigs.append((pid, sig)))
+    fp_cb = FakeProc()
+    _terminate_process_tree(fp_cb, force=False)  # type: ignore[arg-type]
+    assert killed_sigs == [(99999, 1)]
+    assert not fp_cb.terminated
+
+    monkeypatch.setattr(
+        os, "kill", lambda _pid, _sig: (_ for _ in ()).throw(OSError("no console"))
+    )
+    _terminate_process_tree(fp_cb, force=False)  # type: ignore[arg-type]
+    assert fp_cb.terminated
+    monkeypatch.delattr(signal, "CTRL_BREAK_EVENT", raising=False)
+
+    # Windows force paths (with and without taskkill)
     ran_taskkill: list[list[str]] = []
     monkeypatch.setattr(shutil, "which", lambda _n: "/bin/taskkill")
     monkeypatch.setattr(subprocess, "run", lambda cmd, **_kw: ran_taskkill.append(cmd))
-    _terminate_process_tree(fp, force=True)  # type: ignore[arg-type]
+    _terminate_process_tree(fp, force=True)
     assert ran_taskkill and ran_taskkill[0][0] == "/bin/taskkill"
 
-    # Windows force when taskkill is absent
     monkeypatch.setattr(shutil, "which", lambda _n: None)
-    _terminate_process_tree(fp, force=True)  # type: ignore[arg-type]
+    _terminate_process_tree(fp, force=True)
 
     # POSIX killpg fallback to terminate/kill on OSError
     monkeypatch.setattr(os, "name", "posix")
@@ -212,17 +302,17 @@ def test_runner_terminate_process_tree_and_edge_branches(
     )
     monkeypatch.setattr(os, "killpg", lambda _pg, _sig: None, raising=False)
     fp2 = FakeProc()
-    _terminate_process_tree(fp2, force=False)  # type: ignore[arg-type]
+    _terminate_process_tree(fp2, force=False)
     assert fp2.terminated
-    _terminate_process_tree(fp2, force=True)  # type: ignore[arg-type]
+    _terminate_process_tree(fp2, force=True)
     assert fp2.killed
 
     # POSIX when getpgid/killpg unavailable
     monkeypatch.setattr(os, "getpgid", None, raising=False)
     fp3 = FakeProc()
-    _terminate_process_tree(fp3, force=False)  # type: ignore[arg-type]
+    _terminate_process_tree(fp3, force=False)
     assert fp3.terminated
-    _terminate_process_tree(fp3, force=True)  # type: ignore[arg-type]
+    _terminate_process_tree(fp3, force=True)
     assert fp3.killed
 
     # Exception swallowed cleanly
@@ -230,13 +320,13 @@ def test_runner_terminate_process_tree_and_edge_branches(
         def terminate(self) -> None:
             raise OSError("gone")
 
-    _terminate_process_tree(BoomProc(), force=False)  # type: ignore[arg-type]
+    _terminate_process_tree(BoomProc(), force=False)
 
     # install_requirements_subprocess without on_log callback
     monkeypatch.setattr(
         subprocess,
-        "run",
-        lambda cmd, **_kw: subprocess.CompletedProcess(cmd, 1, stdout="", stderr=""),
+        "Popen",
+        lambda cmd, **_kw: _FakePipProc(returncode=1, stdout="", stderr=""),
     )
     ok_nolog, failed_nolog = install_requirements_subprocess(["--bad", "pkg"])
     assert not ok_nolog
@@ -245,7 +335,7 @@ def test_runner_terminate_process_tree_and_edge_branches(
     assert not ok_cancel_nolog
     monkeypatch.setattr(
         subprocess,
-        "run",
+        "Popen",
         lambda cmd, **_kw: (_ for _ in ()).throw(OSError("no pip")),
     )
     ok_err_nolog, _ = install_requirements_subprocess(["pkg"])
@@ -265,7 +355,7 @@ def test_runner_terminate_process_tree_and_edge_branches(
 
     # cancel() escalation thread path when proc.wait raises TimeoutExpired / OSError
     runner2 = SubprocessBuildRunner()
-    runner2._process = FakeProc()  # type: ignore[assignment]
+    runner2._process = FakeProc()
     runner2.cancel()
     time.sleep(0.05)
 
@@ -274,7 +364,7 @@ def test_runner_terminate_process_tree_and_edge_branches(
             raise OSError("wait failed")
 
     runner3 = SubprocessBuildRunner()
-    runner3._process = OSErrWaitProc()  # type: ignore[assignment]
+    runner3._process = OSErrWaitProc()
     runner3.cancel()
     time.sleep(0.05)
 
@@ -289,6 +379,18 @@ def test_runner_terminate_process_tree_and_edge_branches(
     monkeypatch.setattr(subprocess, "Popen", lambda *_a, **_kw: StuckProc())
     with pytest.raises(RuntimeError, match="boom during wait"):
         runner4.run(["stuck"], cwd=tmp_path)
+
+    # Finally cleanup when proc is still alive (poll() is None) and wait(timeout=2.0) succeeds
+    class SoftStuckProc(FakeProc):
+        def wait(self, timeout: float | None = None) -> int:
+            if timeout is not None:
+                return 0
+            raise RuntimeError("boom2")
+
+    runner4b = SubprocessBuildRunner()
+    monkeypatch.setattr(subprocess, "Popen", lambda *_a, **_kw: SoftStuckProc())
+    with pytest.raises(RuntimeError, match="boom2"):
+        runner4b.run(["stuck2"], cwd=tmp_path)
 
     # Windows creationflags branch in run()
     monkeypatch.setattr(os, "name", "nt")

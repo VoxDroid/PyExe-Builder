@@ -1,4 +1,4 @@
-"""Backward-compatible launcher shim for PyExe-Builder v2.0.0."""
+"""Backward-compatible launcher shim for PyExe-Builder v2.1.0."""
 
 from __future__ import annotations
 

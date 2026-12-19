@@ -64,8 +64,12 @@ class BuildConfig:
     auto_deps: bool = False
     metadata: VersionMetadata = field(default_factory=VersionMetadata)
     hidden_imports: tuple[str, ...] = ()
+    collect_all: tuple[str, ...] = ()
+    exclude_modules: tuple[str, ...] = ()
     binary_files: tuple[str, ...] = ()
     data_files: tuple[str, ...] = ()
+    runtime_hooks: tuple[str, ...] = ()
+    splash_image: str = ""
     debug_mode: DebugMode = DebugMode.NONE
     strip: bool = False
     upx: bool = False

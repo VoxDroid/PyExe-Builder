@@ -19,11 +19,20 @@ ICON_NAMES: tuple[str, ...] = (
     "tab_advanced",
     "tab_settings",
     "action_build",
+    "action_build_disabled",
     "action_cancel",
+    "action_cancel_hover",
     "action_browse",
     "action_copy",
     "action_clear",
+    "action_save",
+    "action_load",
+    "action_folder",
+    "action_export",
+    "action_reset",
 )
+
+_ROOT_ICONS = frozenset({"app_icon.png", "app_icon.ico", "app_icon.svg", "check.png", "check.svg"})
 
 
 def resource_root() -> Path:
@@ -42,10 +51,10 @@ def asset_path(*parts: str) -> Path:
 
 
 def icon_path(name: str, variant: str | None = None) -> Path:
-    """Resolve a rendered PNG/ICO icon path for the given theme variant."""
-    if name in ("app_icon.png", "app_icon.ico"):
+    """Resolve a 2D outlined PNG/ICO/SVG icon path for the given theme variant."""
+    if name in _ROOT_ICONS:
         return asset_path("icons", name)
     if variant not in ("light", "dark"):
         raise ValueError(f"Unsupported icon variant: {variant!r}")
-    filename = name if name.endswith(".png") else f"{name}.png"
+    filename = name if name.endswith((".png", ".svg")) else f"{name}.png"
     return asset_path("icons", variant, filename)

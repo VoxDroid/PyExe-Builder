@@ -1,4 +1,4 @@
-"""Bootstrap launcher for PyExe-Builder v2.0.0.
+"""Bootstrap launcher for PyExe-Builder v2.1.0.
 
 Uses the current Python environment when PyQt6 and PyInstaller are installed,
 or creates an isolated `.builder_env` installing from `pyproject.toml`.
@@ -30,6 +30,15 @@ def _has_runtime_deps() -> bool:
     )
 
 
+def _env_has_deps(py_exe: Path) -> bool:
+    check = subprocess.run(
+        [str(py_exe), "-c", "import PyQt6, psutil, PyInstaller"],
+        capture_output=True,
+        check=False,
+    )
+    return check.returncode == 0
+
+
 def ensure_environment() -> Path:
     """Return a Python executable with PyExe-Builder dependencies available."""
     if _has_runtime_deps():
@@ -38,6 +47,7 @@ def ensure_environment() -> Path:
     if not py_exe.exists():
         print(f"Creating virtual environment at {ENV_DIR}...")
         venv.EnvBuilder(with_pip=True).create(str(ENV_DIR))
+    if not _env_has_deps(py_exe):
         subprocess.check_call([str(py_exe), "-m", "pip", "install", "-e", str(ROOT_DIR)])
     return py_exe
 
@@ -51,7 +61,7 @@ def main() -> int:
         from pyexe_builder.__main__ import main as run_app
 
         return run_app()
-    completed = subprocess.run([str(py_exe), "-m", "pyexe_builder"], check=False)
+    completed = subprocess.run([str(py_exe), "-m", "pyexe_builder", *sys.argv[1:]], check=False)
     return completed.returncode
 
 

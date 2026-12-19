@@ -7,10 +7,11 @@
   var segButtons = document.querySelectorAll(".seg-btn");
 
   var WINDOWS_RESERVED = new Set([
-    "CON", "PRN", "AUX", "NUL",
-    "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-    "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+    "COM0", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+    "LPT0", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
   ]);
+  var MODULE_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/;
 
   function applyTheme(theme) {
     var normalized = theme === "dark" ? "dark" : "light";
@@ -48,6 +49,8 @@
     var saved = window.localStorage.getItem("pyexe_theme");
     if (saved === "dark" || saved === "light") {
       initialTheme = saved;
+    } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+      initialTheme = "dark";
     }
   } catch (_) {
     initialTheme = "light";
@@ -74,6 +77,8 @@
   var nameEl = document.getElementById("lab-name");
   var platformEl = document.getElementById("lab-platform");
   var debugEl = document.getElementById("lab-debug");
+  var collectEl = document.getElementById("lab-collect");
+  var excludeEl = document.getElementById("lab-exclude");
   var onefileEl = document.getElementById("lab-onefile");
   var windowedEl = document.getElementById("lab-windowed");
   var uacEl = document.getElementById("lab-uac");
@@ -84,6 +89,8 @@
   var noticeEl = document.getElementById("lab-notice");
   var copyBtn = document.getElementById("copy-lab-cmd");
   var isCommandValid = false;
+  var currentWarningsText = "";
+  var copyTimer = null;
 
   function validateName(raw) {
     var cleaned = (raw || "").trim();
@@ -109,17 +116,84 @@
     return { ok: true, value: cleaned };
   }
 
+  function parseModuleList(raw, label) {
+    var parts = (raw || "").split(/[,\s]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+    var seen = new Set();
+    var out = [];
+    for (var i = 0; i < parts.length; i++) {
+      var item = parts[i];
+      if (!MODULE_PATTERN.test(item)) {
+        return { ok: false, error: "Invalid " + label + " module name: " + item + "." };
+      }
+      if (!seen.has(item)) {
+        seen.add(item);
+        out.push(item);
+      }
+    }
+    return { ok: true, values: out };
+  }
+
+  function quoteWin32Arg(arg) {
+    var needQuote = arg === "" || /[\s\t"]/.test(arg);
+    if (!needQuote) {
+      return arg;
+    }
+    var out = '"';
+    var bsCount = 0;
+    for (var i = 0; i < arg.length; i++) {
+      var ch = arg.charAt(i);
+      if (ch === "\\") {
+        bsCount += 1;
+      } else if (ch === '"') {
+        out += "\\".repeat(bsCount * 2 + 1) + '"';
+        bsCount = 0;
+      } else {
+        if (bsCount > 0) {
+          out += "\\".repeat(bsCount);
+          bsCount = 0;
+        }
+        out += ch;
+      }
+    }
+    if (bsCount > 0) {
+      out += "\\".repeat(bsCount * 2);
+    }
+    out += '"';
+    return out;
+  }
+
   function quoteArg(arg, platformName) {
     if (platformName === "win32") {
-      if (arg === "" || /[\s"&|<>^%]/.test(arg)) {
-        return '"' + arg.replace(/"/g, '\\"') + '"';
-      }
-      return arg;
+      return quoteWin32Arg(arg);
     }
     if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(arg)) {
       return arg;
     }
     return "'" + arg.replace(/'/g, "'\"'\"'") + "'";
+  }
+
+  function scriptParentDir(scriptPath, sep) {
+    var normalized = scriptPath.replace(/[\\/]+/g, sep);
+    var idx = normalized.lastIndexOf(sep);
+    if (idx <= 0) {
+      return "";
+    }
+    return normalized.slice(0, idx);
+  }
+
+  function setError(el, message) {
+    if (el) {
+      el.setAttribute("aria-invalid", "true");
+    }
+    isCommandValid = false;
+    currentWarningsText = message;
+    previewEl.textContent = "# " + message;
+    if (noticeEl) {
+      noticeEl.textContent = message;
+    }
+    if (copyBtn) {
+      copyBtn.disabled = true;
+    }
   }
 
   function updateCommand() {
@@ -133,36 +207,40 @@
 
     scriptEl.setAttribute("aria-invalid", "false");
     nameEl.setAttribute("aria-invalid", "false");
+    if (collectEl) {
+      collectEl.setAttribute("aria-invalid", "false");
+    }
+    if (excludeEl) {
+      excludeEl.setAttribute("aria-invalid", "false");
+    }
 
-    if (!script || !/\.(py|pyw)$/i.test(script)) {
-      scriptEl.setAttribute("aria-invalid", "true");
-      isCommandValid = false;
-      previewEl.textContent = "# Target script must end with .py or .pyw.";
-      if (noticeEl) {
-        noticeEl.textContent = "Target script must be a .py or .pyw file.";
-      }
-      if (copyBtn) {
-        copyBtn.disabled = true;
-      }
+    var baseName = script.split(/[\\/]/).pop() || "";
+    if (!script || !/^[^.].*\.(py|pyw)$/i.test(baseName)) {
+      setError(scriptEl, "Target script must have a valid filename ending in .py or .pyw.");
       return;
     }
 
     if (!nameCheck.ok) {
-      nameEl.setAttribute("aria-invalid", "true");
-      isCommandValid = false;
-      previewEl.textContent = "# " + nameCheck.error;
-      if (noticeEl) {
-        noticeEl.textContent = nameCheck.error;
-      }
-      if (copyBtn) {
-        copyBtn.disabled = true;
-      }
+      setError(nameEl, nameCheck.error);
+      return;
+    }
+
+    var collectRes = parseModuleList(collectEl ? collectEl.value : "", "collect-all");
+    if (!collectRes.ok) {
+      setError(collectEl, collectRes.error);
+      return;
+    }
+
+    var excludeRes = parseModuleList(excludeEl ? excludeEl.value : "", "exclude-module");
+    if (!excludeRes.ok) {
+      setError(excludeEl, excludeRes.error);
       return;
     }
 
     var safeName = nameCheck.value;
     var sep = platformName === "win32" ? "\\" : "/";
-    var workRoot = "build" + sep + safeName;
+    var parent = scriptParentDir(script, sep);
+    var workRoot = (parent ? parent + sep : "") + "build" + sep + safeName;
     var args = [
       platformName === "win32" ? "python.exe" : "python3",
       "-m",
@@ -197,9 +275,16 @@
     if (cleanEl && cleanEl.checked) {
       args.push("--clean");
     }
+    collectRes.values.forEach(function (pkg) {
+      args.push("--collect-all=" + pkg);
+    });
+    excludeRes.values.forEach(function (mod) {
+      args.push("--exclude-module=" + mod);
+    });
     args.push(script);
 
     isCommandValid = true;
+    currentWarningsText = notices.join(" ");
     previewEl.textContent = args
       .map(function (item) {
         return quoteArg(item, platformName);
@@ -210,7 +295,7 @@
       copyBtn.disabled = false;
     }
     if (noticeEl) {
-      noticeEl.textContent = notices.join(" ");
+      noticeEl.textContent = currentWarningsText;
     }
   }
 
@@ -236,13 +321,23 @@
   function announceCopy(success) {
     if (copyBtn) {
       copyBtn.textContent = success ? "Copied" : "Copy failed";
-      window.setTimeout(function () {
+    }
+    if (noticeEl) {
+      var msg = success ? "Command copied to clipboard." : "Clipboard copy failed.";
+      noticeEl.textContent = currentWarningsText ? msg + " " + currentWarningsText : msg;
+    }
+    if (copyTimer !== null) {
+      window.clearTimeout(copyTimer);
+    }
+    copyTimer = window.setTimeout(function () {
+      if (copyBtn) {
         copyBtn.textContent = "Copy";
-      }, 1600);
-    }
-    if (noticeEl && !noticeEl.textContent) {
-      noticeEl.textContent = success ? "Command copied to clipboard." : "Clipboard copy failed.";
-    }
+      }
+      if (noticeEl) {
+        noticeEl.textContent = currentWarningsText;
+      }
+      copyTimer = null;
+    }, 1600);
   }
 
   if (form) {

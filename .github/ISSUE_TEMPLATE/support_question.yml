@@ -1,5 +1,5 @@
 name: Support Question
-description: Ask a question or seek help with using PyExe Builder
+description: Ask a question or seek help with using PyExe-Builder
 labels: ["question", "triage"]
 body:
   - type: markdown
@@ -30,7 +30,7 @@ body:
       description: Provide any relevant details about your setup or what you’ve tried.
       placeholder: |
         - Environment: [e.g., Windows 11]
-        - Version: [e.g., v2.0.0]
+        - Version: [e.g., v2.1.0]
         - What you’ve tried: [e.g., checked documentation]
     validations:
       required: false

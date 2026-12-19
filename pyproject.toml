@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyexe-builder"
-version = "2.0.0"
-description = "Precision PyQt6 desktop workbench for packaging Python applications with PyInstaller 6+."
+version = "2.1.0"
+description = "Precision PyQt6 desktop workbench and CLI for packaging Python applications with PyInstaller 6+."
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "VoxDroid" }]
 requires-python = ">=3.11"
-keywords = ["pyinstaller", "pyqt6", "packaging", "executable", "gui", "desktop"]
+keywords = ["pyinstaller", "pyqt6", "packaging", "executable", "gui", "desktop", "cli"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Environment :: X11 Applications :: Qt",
@@ -37,11 +37,18 @@ dev = [
     "mypy>=1.11.0",
     "Pillow>=10.0.0",
 ]
+icons = [
+    "Pillow>=10.0.0",
+    "cairosvg>=2.7.0",
+]
 
 [project.urls]
 Homepage = "https://voxdroid.github.io/PyExe-Builder/"
 Repository = "https://github.com/VoxDroid/PyExe-Builder"
 Issues = "https://github.com/VoxDroid/PyExe-Builder/issues"
+
+[project.scripts]
+pyexe-builder-cli = "pyexe_builder.core.cli:main"
 
 [project.gui-scripts]
 pyexe-builder = "pyexe_builder.__main__:main"
@@ -54,8 +61,11 @@ pyexe_builder = [
     "assets/fonts/*.ttf",
     "assets/icons/*.png",
     "assets/icons/*.ico",
+    "assets/icons/*.svg",
     "assets/icons/light/*.png",
+    "assets/icons/light/*.svg",
     "assets/icons/dark/*.png",
+    "assets/icons/dark/*.svg",
 ]
 
 [tool.ruff]
@@ -86,7 +96,7 @@ testpaths = ["tests"]
 addopts = "-q"
 
 [tool.coverage.run]
-source = ["pyexe_builder.core", "pyexe_builder.i18n", "pyexe_builder.ui.theme"]
+source = ["pyexe_builder"]
 branch = true
 
 [tool.coverage.report]

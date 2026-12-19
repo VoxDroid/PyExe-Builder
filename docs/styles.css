@@ -47,7 +47,7 @@
   --surface-alt: #242421;
   --console: #10100f;
   --border: #2e2d2a;
-  --border-strong: #706d65;
+  --border-strong: #7a776f;
   --ink: #f2f0ea;
   --ink-secondary: #b8b5ab;
   --ink-muted: #9c998f;
@@ -67,6 +67,12 @@
 
 html {
   scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }
 
 body {
@@ -418,7 +424,8 @@ h3 {
 }
 
 .field-row input[aria-invalid="true"] {
-  border-color: var(--accent);
+  border: 2px solid var(--accent);
+  padding: 6px 9px;
 }
 
 .check-grid {

@@ -18,10 +18,17 @@ from pyexe_builder.core.resources import FONT_FILES, asset_path, icon_path, reso
 from pyexe_builder.core.validation import ValidationError
 from pyexe_builder.core.version_info import generate_version_info, write_version_info_file
 
+_ICO_MAGIC = b"\x00\x00\x01\x00" + b"\x00" * 16
+_PNG_MAGIC = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+
 
 def test_resolve_python_executable_frozen_and_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
     assert resolve_python_executable("/custom/python") == "/custom/python"
     assert resolve_python_executable() == sys.executable
+
+    for bad_exe in ("--evil", "/bin/py\x00bad", "/bin/py\nbad"):
+        with pytest.raises(ValidationError, match="Invalid Python executable"):
+            resolve_python_executable(bad_exe)
 
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(
@@ -38,10 +45,16 @@ def test_version_info_prevents_code_injection(tmp_path: Path) -> None:
     malicious = VersionMetadata(
         version="2.3.4",
         company_name="Evil', ) + __import__('os').system('echo pwned') #",
-        product_description="Line1\nLine2\r\nNull\x00Byte",
+        product_description="Line1\nLine2\r\nNull\x00Byte\u202eRTL",
         copyright_text='2026 "VoxDroid" \\ Test',
+        trademark="VoxDroid TM",
+        product_name="Custom Product",
     )
     spec = generate_version_info(malicious, "demo_app")
+    assert "LegalTrademarks" in spec
+    assert "VoxDroid TM" in spec
+    assert "Custom Product" in spec
+    assert "\u202e" not in spec
     tree = ast.parse(spec)
     assert len(tree.body) == 1
     assert isinstance(tree.body[0], ast.Expr)
@@ -71,7 +84,11 @@ def test_build_pyinstaller_command_windows_and_posix(tmp_path: Path) -> None:
     script = tmp_path / "entry.py"
     script.write_text("print('ok')\n", encoding="utf-8")
     icon = tmp_path / "icon.ico"
-    icon.write_bytes(b"ico")
+    icon.write_bytes(_ICO_MAGIC)
+    splash = tmp_path / "splash.png"
+    splash.write_bytes(_PNG_MAGIC)
+    hook = tmp_path / "hook_env.py"
+    hook.write_text("# runtime hook\n", encoding="utf-8")
     data = tmp_path / "cfg.json"
     data.write_text("{}", encoding="utf-8")
     binary = tmp_path / "lib.so"
@@ -87,6 +104,7 @@ def test_build_pyinstaller_command_windows_and_posix(tmp_path: Path) -> None:
         work_dir=str(tmp_path / "work"),
         app_name="hello_tool",
         icon_path=str(icon),
+        splash_image=str(splash),
         one_file=True,
         no_console=True,
         admin_access=True,
@@ -97,6 +115,9 @@ def test_build_pyinstaller_command_windows_and_posix(tmp_path: Path) -> None:
         upx_dir=str(upx_dir),
         disable_windowed_traceback=True,
         hidden_imports=("sqlite3",),
+        collect_all=("certifi",),
+        exclude_modules=("tkinter",),
+        runtime_hooks=(str(hook),),
         data_files=("cfg.json:config",),
         binary_files=("lib.so:libs",),
     )
@@ -112,6 +133,7 @@ def test_build_pyinstaller_command_windows_and_posix(tmp_path: Path) -> None:
     assert "--onefile" in win_cmd
     assert "--windowed" in win_cmd
     assert "--uac-admin" in win_cmd
+    assert f"--splash={splash.resolve()}" in win_cmd
     assert f"--version-file={ver_file.resolve()}" in win_cmd
     assert "--debug=imports" in win_cmd
     assert "--strip" in win_cmd
@@ -119,6 +141,9 @@ def test_build_pyinstaller_command_windows_and_posix(tmp_path: Path) -> None:
     assert "--clean" in win_cmd
     assert "--disable-windowed-traceback" in win_cmd
     assert "--hidden-import=sqlite3" in win_cmd
+    assert "--collect-all=certifi" in win_cmd
+    assert "--exclude-module=tkinter" in win_cmd
+    assert f"--runtime-hook={hook.resolve()}" in win_cmd
     assert f"--add-data={data.resolve()};config" in win_cmd
     assert f"--add-binary={binary.resolve()};libs" in win_cmd
     assert win_cmd[-1] == str(script.resolve())
@@ -164,6 +189,8 @@ def test_resource_paths_and_meipass(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     root = resource_root()
     assert root.is_dir()
     assert icon_path("app_icon.png").is_file()
+    assert icon_path("tab_main", variant="light").is_file()
+    assert icon_path("tab_main", variant="dark").is_file()
     for font_name in FONT_FILES:
         assert asset_path("fonts", font_name).is_file()
 
@@ -188,22 +215,52 @@ def test_models_resources_and_command_edge_branches(
     with pytest.raises(ValueError, match="Unsupported icon variant"):
         icon_path("tab_main", variant="sepia")
 
-    # Relative icon path + missing upx_dir when upx=True
+    # Relative icon + relative splash + missing upx_dir when upx=True
     script = tmp_path / "run.py"
     script.write_text("print(1)\n", encoding="utf-8")
     rel_icon = tmp_path / "app.ico"
-    rel_icon.write_bytes(b"ico")
+    rel_icon.write_bytes(_ICO_MAGIC)
+    rel_splash = tmp_path / "splash.png"
+    rel_splash.write_bytes(_PNG_MAGIC)
     cmd, _ = build_pyinstaller_command(
         BuildConfig(
             script_path=str(script),
             icon_path="app.ico",
+            splash_image="splash.png",
             upx=True,
             upx_dir=str(tmp_path / "missing_upx"),
         ),
         platform_name="win32",
     )
     assert f"--icon={rel_icon.resolve()}" in cmd
+    assert f"--splash={rel_splash.resolve()}" in cmd
     assert not any(a.startswith("--upx-dir=") for a in cmd)
+
+    # Invalid icon magic + invalid splash magic + upx=True with empty upx_dir
+    bad_icon = tmp_path / "bad.ico"
+    bad_icon.write_bytes(b"not an ico")
+    bad_splash = tmp_path / "bad_splash.png"
+    bad_splash.write_bytes(b"not a png")
+    cmd2, warns2 = build_pyinstaller_command(
+        BuildConfig(
+            script_path=str(script),
+            icon_path=str(bad_icon),
+            splash_image=str(bad_splash),
+            upx=True,
+            upx_dir="",
+        ),
+        platform_name="linux",
+    )
+    assert not any(a.startswith("--icon=") for a in cmd2)
+    assert not any(a.startswith("--splash=") for a in cmd2)
+    assert len(warns2) == 2
+
+    with pytest.raises(ValidationError, match="Version file does not exist"):
+        build_pyinstaller_command(
+            BuildConfig(script_path=str(script)),
+            platform_name="win32",
+            version_file=tmp_path / "missing_ver.txt",
+        )
 
     # write_version_info_file error cleanup path
     def _fail_fdopen(*_a: object, **_kw: object) -> object:

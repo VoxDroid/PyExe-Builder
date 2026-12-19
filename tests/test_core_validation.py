@@ -7,14 +7,23 @@ import pytest
 
 from pyexe_builder.core.models import BuildConfig, VersionMetadata
 from pyexe_builder.core.validation import (
+    _MAX_REQUIREMENTS_BYTES,
     ValidationError,
+    _ensure_safe_path_str,
+    _has_valid_image_magic,
+    _is_safe_bundle_dest,
+    _safe_resolve,
+    is_safe_package_spec,
     parse_data_entries,
     parse_hidden_imports,
     parse_requirements_file,
+    parse_runtime_hooks,
     parse_version_tuple,
     sanitize_app_name,
     validate_build_config,
 )
+
+_PNG_MAGIC = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
 
 
 def test_sanitize_app_name_valid_and_fallback() -> None:
@@ -27,6 +36,7 @@ def test_sanitize_app_name_valid_and_fallback() -> None:
     [
         "",
         "   ",
+        "bad\x00name",
         "../evil",
         "a/b",
         "a\\b",
@@ -35,8 +45,12 @@ def test_sanitize_app_name_valid_and_fallback() -> None:
         "-leading-dash",
         "bad name!",
         "CON",
+        "CONIN$",
+        "CONOUT$",
         "nul.exe",
+        "COM0",
         "COM1",
+        "lpt0",
         "lpt9.txt",
     ],
 )
@@ -45,47 +59,146 @@ def test_sanitize_app_name_rejects_unsafe(bad_name: str) -> None:
         sanitize_app_name(bad_name, fallback="")
 
 
+def test_safe_path_and_magic_header_checks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValidationError, match="control characters"):
+        _ensure_safe_path_str("a\x00b", "Path")
+    with pytest.raises(ValidationError, match="UNC path"):
+        _ensure_safe_path_str(r"\\server\share\file.py", "Path")
+    with pytest.raises(ValidationError, match="UNC path"):
+        _ensure_safe_path_str("//server/share/file.py", "Path")
+
+    # _safe_resolve catches OSError/RuntimeError
+    monkeypatch.setattr(
+        Path, "resolve", lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("symlink loop"))
+    )
+    with pytest.raises(ValidationError, match="symlink loop"):
+        _safe_resolve("loop.py", base_dir=tmp_path, label="Script")
+    monkeypatch.undo()
+
+    # All supported image magic formats + unknown ext + unreadable file
+    samples = {
+        ".png": b"\x89PNG\r\n\x1a\n0000",
+        ".ico": b"\x00\x00\x01\x000000",
+        ".icns": b"icns0000",
+        ".jpg": b"\xff\xd8\xff\xe0",
+        ".jpeg": b"\xff\xd8\xff\xe1",
+        ".bmp": b"BM0000",
+        ".gif": b"GIF89a0000",
+        ".webp": b"RIFF0000WEBP",
+    }
+    for ext, header in samples.items():
+        f = tmp_path / f"img{ext}"
+        f.write_bytes(header)
+        assert _has_valid_image_magic(f, ext) is True
+
+    unknown = tmp_path / "img.tiff"
+    unknown.write_bytes(b"II*\x00")
+    assert _has_valid_image_magic(unknown, ".tiff") is False
+    assert _has_valid_image_magic(tmp_path / "does_not_exist.png", ".png") is False
+
+
+def test_is_safe_package_spec_edges() -> None:
+    assert is_safe_package_spec("PyQt6>=6.6.0")
+    assert not is_safe_package_spec("")
+    assert not is_safe_package_spec("a" * 300)
+    assert not is_safe_package_spec("pkg\x00name")
+    assert not is_safe_package_spec("--flag")
+
+
 def test_parse_version_tuple_valid_and_invalid() -> None:
     assert parse_version_tuple("") == (1, 0, 0, 0)
     assert parse_version_tuple("2") == (2, 0, 0, 0)
     assert parse_version_tuple("2.1.3") == (2, 1, 3, 0)
     assert parse_version_tuple("2.1.3.4") == (2, 1, 3, 4)
 
-    for bad in ("v2.0", "1.2.3.4.5", "70000.0.0.0", "-1.0.0"):
+    for bad in ("v2.0", "1.2.3.4.5", "70000.0.0.0", "-1.0.0", "\u0661.0.0"):
         with pytest.raises(ValidationError):
             parse_version_tuple(bad)
 
 
-def test_parse_hidden_imports() -> None:
-    assert parse_hidden_imports(("  ", "sqlite3", "pkg.sub_mod")) == ["sqlite3", "pkg.sub_mod"]
+def test_parse_hidden_imports_dedup_and_control_chars() -> None:
+    assert parse_hidden_imports(("  ", "sqlite3", "sqlite3", "pkg.sub_mod")) == [
+        "sqlite3",
+        "pkg.sub_mod",
+    ]
     with pytest.raises(ValidationError):
         parse_hidden_imports(("os; rm -rf /",))
+    with pytest.raises(ValidationError):
+        parse_hidden_imports(("bad\x00mod",))
 
 
-def test_parse_data_entries_and_drive_letter_safety(tmp_path: Path) -> None:
+def test_parse_runtime_hooks(tmp_path: Path) -> None:
+    good = tmp_path / "hook.py"
+    good.write_text("# ok\n", encoding="utf-8")
+    non_py = tmp_path / "hook.txt"
+    non_py.write_text("txt\n", encoding="utf-8")
+
+    hooks, warns = parse_runtime_hooks(
+        ("", "hook.py", "hook.py", "missing.py", "hook.txt", r"\\unc\share\h.py"),
+        base_dir=tmp_path,
+    )
+    assert hooks == [str(good.resolve())]
+    assert len(warns) == 3
+    assert any("not found" in w for w in warns)
+    assert any("must be a .py file" in w for w in warns)
+    assert any("Invalid runtime hook path" in w for w in warns)
+
+
+def test_parse_data_entries_and_drive_letter_safety(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     asset = tmp_path / "data.json"
     asset.write_text("{}", encoding="utf-8")
+    semi_file = tmp_path / "semi;name.txt"
+    semi_file.write_text("x", encoding="utf-8")
 
     formatted, warnings = parse_data_entries(
         (
             "",
+            "bad\x00entry",
+            ":dest_only",
+            "data.json:assets",
             "data.json:assets",
             str(asset),
+            "semi;name.txt",
+            str(semi_file),
             "missing.txt:assets",
+            r"\\unc\share\x.txt:assets",
             f"{asset}:../escape",
             f"{asset}:/abs/dest",
             f"{asset}:CON",
+            f"{asset}:bad*dest",
             f"{asset}:a:b",
             r"C:\nonexistent\foo.txt;dest",
         ),
         base_dir=tmp_path,
         separator=":",
     )
-    assert formatted == [f"{asset.resolve()}:assets", f"{asset.resolve()}:."]
-    assert len(warnings) == 6
+    assert formatted == [
+        f"{asset.resolve()}:assets",
+        f"{asset.resolve()}:.",
+        f"{semi_file.resolve()}:.",
+    ]
+    assert any("control character" in w for w in warnings)
+    assert any("Missing source path" in w for w in warnings)
+    assert any("Invalid bundle source path" in w for w in warnings)
     assert any("missing.txt" in w for w in warnings)
     assert any("Unsafe bundle destination" in w for w in warnings)
     assert any("Ambiguous separator" in w for w in warnings)
+
+    # _split_source_dest OSError branch when checking literal_path.exists()
+    orig_exists = Path.exists
+
+    def _oserr_exists(self: Path) -> bool:
+        if "boom;file" in str(self):
+            raise OSError("stat failed")
+        return orig_exists(self)
+
+    monkeypatch.setattr(Path, "exists", _oserr_exists)
+    _, oserr_warns = parse_data_entries(("boom;file",), base_dir=tmp_path, separator=":")
+    assert len(oserr_warns) == 1
+    monkeypatch.undo()
 
     # Windows separator support
     win_fmt, win_warn = parse_data_entries(("data.json;assets",), base_dir=tmp_path, separator=";")
@@ -102,6 +215,12 @@ def test_parse_data_entries_and_drive_letter_safety(tmp_path: Path) -> None:
 
 def test_parse_requirements_file_strict_security(tmp_path: Path) -> None:
     assert parse_requirements_file(tmp_path / "nope.txt") == ([], [])
+
+    oversized = tmp_path / "huge_req.txt"
+    oversized.write_bytes(b"a" * (_MAX_REQUIREMENTS_BYTES + 1))
+    deps_big, skipped_big = parse_requirements_file(oversized)
+    assert deps_big == []
+    assert any("exceeds size limit" in s for s in skipped_big)
 
     req = tmp_path / "requirements.txt"
     req.write_text(
@@ -186,7 +305,7 @@ def test_validate_build_config_errors_and_warnings(tmp_path: Path) -> None:
 
     # PNG icon on win32 and darwin gives Pillow note; NONE sentinel produces zero warnings
     png = tmp_path / "icon.png"
-    png.write_bytes(b"png")
+    png.write_bytes(_PNG_MAGIC)
     assert (
         len(
             validate_build_config(
@@ -205,7 +324,44 @@ def test_validate_build_config_errors_and_warnings(tmp_path: Path) -> None:
     )
     assert (
         validate_build_config(
+            BuildConfig(script_path=str(script), icon_path=str(png)), platform_name="linux"
+        )
+        == []
+    )
+    assert (
+        validate_build_config(
             BuildConfig(script_path=str(script), icon_path="NONE"), platform_name="win32"
+        )
+        == []
+    )
+
+    # Splash image validation branches: darwin, missing, bad ext, bad magic, valid
+    assert len(
+        validate_build_config(
+            BuildConfig(script_path=str(script), splash_image=str(png)), platform_name="darwin"
+        )
+    ) == 1
+    assert len(
+        validate_build_config(
+            BuildConfig(script_path=str(script), splash_image="missing.png"), platform_name="linux"
+        )
+    ) == 1
+    assert len(
+        validate_build_config(
+            BuildConfig(script_path=str(script), splash_image=str(txt)), platform_name="linux"
+        )
+    ) == 1
+    bad_splash = tmp_path / "bad.png"
+    bad_splash.write_bytes(b"bad")
+    assert len(
+        validate_build_config(
+            BuildConfig(script_path=str(script), splash_image=str(bad_splash)),
+            platform_name="linux",
+        )
+    ) == 1
+    assert (
+        validate_build_config(
+            BuildConfig(script_path=str(script), splash_image=str(png)), platform_name="linux"
         )
         == []
     )
@@ -215,21 +371,21 @@ def test_validation_extra_edge_branches(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    # Empty destination rejected
-    from pyexe_builder.core.validation import _is_safe_bundle_dest
-
     assert not _is_safe_bundle_dest("")
     assert not _is_safe_bundle_dest("bad\x00name")
+    assert not _is_safe_bundle_dest("C:rel")
+    assert not _is_safe_bundle_dest("bad*char")
+    assert not _is_safe_bundle_dest("trailing.")
 
     # Unreadable requirements file
     req = tmp_path / "unreadable.txt"
     req.write_text("requests\n", encoding="utf-8")
     orig_read = Path.read_text
 
-    def _boom(self: Path, *args: object, **kwargs: object) -> str:
+    def _boom(self: Path, encoding: str | None = None, errors: str | None = None) -> str:
         if self == req:
             raise OSError("permission denied")
-        return orig_read(self, *args, **kwargs)
+        return orig_read(self, encoding=encoding, errors=errors)
 
     monkeypatch.setattr(Path, "read_text", _boom)
     deps, skipped = parse_requirements_file(req)
