@@ -115,7 +115,7 @@ class _FakePipProc:
             return None
         return self.returncode
 
-    def communicate(self) -> tuple[str, str]:
+    def communicate(self, *_args: object, **_kwargs: object) -> tuple[str, str]:
         return self._stdout, self._stderr
 
     def kill(self) -> None:
@@ -147,6 +147,7 @@ def test_install_requirements_subprocess(monkeypatch: pytest.MonkeyPatch) -> Non
             return _FakePipProc(returncode=1, polls_before_done=100)
         return _FakePipProc(returncode=1, stderr="not found")
 
+    monkeypatch.setattr(os, "name", "posix")
     monkeypatch.setattr(subprocess, "Popen", fake_popen)
     logs: list[tuple[str, str]] = []
 
