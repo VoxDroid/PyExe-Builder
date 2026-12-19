@@ -1,47 +1,59 @@
-import os
+"""Bootstrap launcher for PyExe-Builder v2.0.0.
+
+Uses the current Python environment when PyQt6 and PyInstaller are installed,
+or creates an isolated `.builder_env` installing from `pyproject.toml`.
+"""
+
+from __future__ import annotations
+
+import importlib.util
 import subprocess
 import sys
 import venv
+from pathlib import Path
 
-def create_virtual_env():
-    env_dir = os.path.join(os.getcwd(), ".builder_env")
-    if not os.path.exists(env_dir):
-        print("Creating virtual environment...")
-        builder = venv.EnvBuilder(with_pip=True)
-        builder.create(env_dir)
-        
-        # Get pip and python paths
-        if sys.platform == "win32":
-            python_path = os.path.join(env_dir, "Scripts", "python.exe")
-            pip_path = os.path.join(env_dir, "Scripts", "pip.exe")
-        else:
-            python_path = os.path.join(env_dir, "bin", "python")
-            pip_path = os.path.join(env_dir, "bin", "pip")
-            
-        # Install required dependencies for the builder
-        dependencies = [
-            "PyQt6",
-            "psutil",
-            "pyinstaller",
-            "qtawesome"
-        ]
-        
-        print("Installing builder dependencies...")
-        for dep in dependencies:
-            subprocess.check_call([pip_path, "install", dep])
-        
-        print("Virtual environment setup complete!")
-    return env_dir
+ROOT_DIR = Path(__file__).resolve().parent
+ENV_DIR = ROOT_DIR / ".builder_env"
 
-def launch_app(env_dir):
+
+def _env_python(env_dir: Path) -> Path:
     if sys.platform == "win32":
-        python_path = os.path.join(env_dir, "Scripts", "python.exe")
-    else:
-        python_path = os.path.join(env_dir, "bin", "python")
-    
-    # Launch app.py
-    subprocess.run([python_path, "app.py"])
+        return env_dir / "Scripts" / "python.exe"
+    return env_dir / "bin" / "python"
+
+
+def _has_runtime_deps() -> bool:
+    return (
+        importlib.util.find_spec("PyQt6") is not None
+        and importlib.util.find_spec("psutil") is not None
+        and importlib.util.find_spec("PyInstaller") is not None
+    )
+
+
+def ensure_environment() -> Path:
+    """Return a Python executable with PyExe-Builder dependencies available."""
+    if _has_runtime_deps():
+        return Path(sys.executable)
+    py_exe = _env_python(ENV_DIR)
+    if not py_exe.exists():
+        print(f"Creating virtual environment at {ENV_DIR}...")
+        venv.EnvBuilder(with_pip=True).create(str(ENV_DIR))
+        subprocess.check_call([str(py_exe), "-m", "pip", "install", "-e", str(ROOT_DIR)])
+    return py_exe
+
+
+def main() -> int:
+    py_exe = ensure_environment()
+    if py_exe.resolve() == Path(sys.executable).resolve():
+        src_dir = ROOT_DIR / "src"
+        if str(src_dir) not in sys.path:
+            sys.path.insert(0, str(src_dir))
+        from pyexe_builder.__main__ import main as run_app
+
+        return run_app()
+    completed = subprocess.run([str(py_exe), "-m", "pyexe_builder"], check=False)
+    return completed.returncode
+
 
 if __name__ == "__main__":
-    env_dir = create_virtual_env()
-    launch_app(env_dir)
+    raise SystemExit(main())
