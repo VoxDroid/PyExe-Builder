@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug or issue with PyExe Builder
+description: Report a bug or issue with PyExe-Builder
 labels: ["bug", "triage"]
 assignees: ["VoxDroid"]  
 body:
@@ -66,8 +66,8 @@ body:
     id: version
     attributes:
       label: Project Version
-      description: What version of PyExe Builder are you using?
-      placeholder: e.g., v2.0.0
+      description: What version of PyExe-Builder are you using?
+      placeholder: e.g., v2.1.0
     validations:
       required: false
   - type: textarea

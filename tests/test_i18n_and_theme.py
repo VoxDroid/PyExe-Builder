@@ -52,6 +52,9 @@ def test_translation_helper_fallback_and_formatting() -> None:
     formatted = t("en", "confirm_deps_body", count=2, pkgs="a\nb")
     assert "2 package(s)" in formatted
     assert "a\nb" in formatted
+    # Missing format placeholder falls back gracefully to raw template
+    raw_fallback = t("en", "confirm_deps_body", count=2)
+    assert "{pkgs}" in raw_fallback
 
 
 def test_themes_stylesheet_and_wcag_aa_contrast() -> None:
@@ -84,6 +87,7 @@ def test_themes_stylesheet_and_wcag_aa_contrast() -> None:
 
         # Console palette on console_bg (>= 4.5:1)
         assert _contrast(tokens.console_info, tokens.console_bg) >= 4.5
+        assert _contrast(tokens.console_success, tokens.console_bg) >= 4.5
         assert _contrast(tokens.console_warn, tokens.console_bg) >= 4.5
         assert _contrast(tokens.console_error, tokens.console_bg) >= 4.5
         assert _contrast(tokens.console_debug, tokens.console_bg) >= 4.5

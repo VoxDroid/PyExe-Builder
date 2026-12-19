@@ -1,65 +1,63 @@
 # PyExe-Builder
 
-Precision PyQt6 desktop workbench for packaging Python applications into standalone executables with PyInstaller 6+.
+<p align="center">
+  <img src="docs/assets/app_icon.png" alt="PyExe-Builder 2D Outlined Workbench Emblem" width="160" />
+</p>
 
-- **Documentation & Command Lab**: [voxdroid.github.io/PyExe-Builder](https://voxdroid.github.io/PyExe-Builder/)
-- **Releases**: [GitHub Releases](https://github.com/VoxDroid/PyExe-Builder/releases)
-- **License**: MIT
+<p align="center">
+  <strong>Precision PyQt6 desktop workbench and headless CLI for compiling Python scripts into standalone executables with PyInstaller 6+.</strong>
+</p>
 
-![PyExe-Builder v2.0.0 in Drafting Paper light theme](docs/assets/ui_light.png)
+<p align="center">
+  <a href="https://github.com/VoxDroid/PyExe-Builder/actions/workflows/ci.yml"><img src="https://github.com/VoxDroid/PyExe-Builder/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/VoxDroid/PyExe-Builder/releases/tag/v2.1.0"><img src="https://img.shields.io/badge/release-v2.1.0-AD4318" alt="Release v2.1.0" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-161614" alt="MIT License" /></a>
+  <a href="https://voxdroid.github.io/PyExe-Builder/"><img src="https://img.shields.io/badge/docs-GitHub%20Pages-4F4D46" alt="GitHub Pages" /></a>
+</p>
 
-## What Changed in v2.0.0
+---
 
-PyExe-Builder v2.0.0 replaces the legacy monolithic `app.py` with a modular, fully typed `src/pyexe_builder/` package designed for PyInstaller 6+ across Windows, Linux, and macOS:
+## Overview
 
-- **Non-blocking subprocess builds**: Executes `python -m PyInstaller` in a background worker thread via `subprocess.Popen` with live HTML-escaped log streaming and real build cancellation.
-- **PyInstaller 6+ flag compliance**: Removes the obsolete `--key` flag, provides explicit `--debug=<mode>` selection (`all`, `imports`, `bootloader`, `noarchive`), passes `--noupx` unless opted in, and gates Windows-only flags (`--version-file`, `--uac-admin`) by platform.
-- **Injection-safe Windows metadata**: Serializes `VSVersionInfo` strings with `repr()` escaping and strict 4-part integer version validation; rejects path traversal and reserved Windows names in executable names.
-- **Opt-in dependency installation**: Dependency scanning from `requirements.txt` defaults to off, skips pip option flags, and requires explicit confirmation before invoking `python -m pip install`.
-- **Calibrated dual-theme UI**: Hairline-bordered **Drafting Paper** (light) and **Graphite Bench** (dark) themes using self-hosted **JetBrainsMono Nerd Font** and headless **Blender Cycles**-rendered project and toolbar icons.
-- **100% core branch coverage**: Verified in GitHub Actions across Linux, Windows, and macOS with `ruff`, `mypy --strict`, and `pytest --cov`.
+PyExe-Builder v2.1.0 is a ground-up PyQt6 workbench and headless CLI for PyInstaller 6+ targeting Python 3.11–3.13 across Windows, macOS, and Linux.
 
-![PyExe-Builder v2.0.0 in Graphite Bench dark theme](docs/assets/ui_dark.png)
+- **2D Outlined Iconography**: Crisp 2D outlined vector SVGs, HiDPI PNGs, and multi-size `.ico` generated reproducibly via `scripts/render_icons.py` (`cairosvg` + `Pillow`), including stateful icons for light/dark themes and interactive button states.
+- **Reusable JSON Build Profiles & Headless CLI**: Save and load versioned JSON build profiles (`Ctrl+S` / `Ctrl+O`), drag-and-drop scripts/icons/profiles into the workbench, and run deterministic `--version`, `--dry-run <profile.json>`, or `--build <profile.json>` builds via `pyexe-builder-cli` or `python -m pyexe_builder` in CI pipelines.
+- **Full PyInstaller 6+ Coverage**: Supports `--onefile` / `--onedir`, `--windowed` / `--console`, `--uac-admin`, `--clean`, `--strip`, `--noupx` / `--upx-dir`, `--debug`, `--hidden-import`, `--collect-all`, `--exclude-module`, `--runtime-hook`, `--splash`, custom `--workpath` / `--specpath`, `--add-data` / `--add-binary`, and Windows `VSVersionInfo` metadata (including Product Name and Legal Trademarks).
+- **Zero Shell Injection & Hardened Execution**: Commands are built as strict `argv` vectors and executed via `subprocess.Popen` without `shell=True`, with sanitized subprocess environments (`PYTHONSAFEPATH=1`, stripped `PYTHONPATH`/`LD_PRELOAD`), UNC/null-byte/symlink-loop protection, and non-blocking process-group cancellation.
+- **WCAG 2.1 AA Themes & 7-Language Localization**: Drafting Paper (Light) and Graphite Bench (Dark) themes with self-hosted JetBrainsMono Nerd Font, keyboard focus rings, and 7 localized UI languages (`English`, `Español`, `Français`, `Deutsch`, `日本語`, `한국어`, `Filipino`).
+- **100% Line & Branch Test Coverage**: Enforced across the entire `pyexe_builder` package in CI on Ubuntu, Windows, and macOS.
 
-## Installation
+## Workbench Preview
 
-Requires **Python 3.11+**.
+| Drafting Paper (Light) | Graphite Bench (Dark) |
+| :---: | :---: |
+| ![Drafting Paper Light Theme](docs/assets/ui_light.png) | ![Graphite Bench Dark Theme](docs/assets/ui_dark.png) |
+
+## Quick Start
+
+### Install from source
 
 ```bash
 git clone https://github.com/VoxDroid/PyExe-Builder.git
 cd PyExe-Builder
-pip install .
-pyexe-builder
+pip install -e .
 ```
 
-Alternatively, launch directly from a cloned checkout:
+### Launch desktop workbench or headless CLI
 
 ```bash
+# Desktop GUI
+pyexe-builder
+
+# Headless CLI (CI / automation)
+pyexe-builder-cli --version
+pyexe-builder-cli --dry-run pyexe-profile.json
+pyexe-builder-cli --build pyexe-profile.json
+
+# Or via Python module / bootstrap launcher
 python -m pyexe_builder
-# or via backward-compatible shims:
-python app.py
 python start.py
-```
-
-## Project Layout
-
-```text
-PyExe-Builder/
-├── .github/workflows/       # Cross-platform CI, release builds, and GitHub Pages deploy
-├── docs/                    # CSP-hardened GitHub Pages site + Command Lab
-├── scripts/
-│   └── render_icons.py      # Headless Blender Cycles iconography pipeline
-├── src/pyexe_builder/
-│   ├── assets/
-│   │   ├── fonts/           # Self-hosted JetBrainsMono Nerd Font (4 weights)
-│   │   └── icons/           # Blender-rendered app_icon.{png,ico} + light/dark UI icons
-│   ├── core/                # Models, validation, VSVersionInfo, command builder, runner
-│   ├── i18n/                # EN, JA, KO, FIL translations (strict key parity)
-│   └── ui/                  # Theme tokens, widgets, and MainWindow
-├── tests/                   # Unit & headless Qt tests (100% core branch coverage)
-├── app.py                   # Backward-compatible entry shim
-├── start.py                 # Environment bootstrap shim
-└── pyproject.toml           # PEP 621 packaging, Ruff, Mypy, Pytest config
 ```
 
 ## Development & Verification
@@ -67,20 +65,17 @@ PyExe-Builder/
 ```bash
 pip install -e ".[dev]"
 ruff check src tests scripts app.py start.py
-mypy src
+mypy src tests
 QT_QPA_PLATFORM=offscreen pytest --cov --cov-report=term-missing
 ```
 
-To regenerate the Blender iconography assets headless (requires Blender 3.4+):
+### Regenerating 2D Outlined Icons
 
 ```bash
-blender --background --python scripts/render_icons.py
+pip install -e ".[icons]"
+python scripts/render_icons.py
 ```
 
-## Notes on Platform Separators
+## License
 
-When adding `--add-data` or `--add-binary` entries in the Dependencies tab:
-- **Windows**: `source_path;dest_dir`
-- **Linux / macOS**: `source_path:dest_dir`
-
-If no destination is given, PyExe-Builder defaults to `.` (bundle root).
+MIT License — see [LICENSE](LICENSE).

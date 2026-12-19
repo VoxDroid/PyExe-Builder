@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; base-uri 'self'; form-action 'none';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; connect-src 'none'; base-uri 'self'; form-action 'none';">
   <title>PyExe-Builder — Precision PyInstaller Workbench</title>
-  <meta name="description" content="Open-source PyQt6 desktop workbench for compiling Python scripts into standalone executables with PyInstaller 6+.">
+  <meta name="description" content="Open-source PyQt6 desktop workbench and headless CLI for compiling Python scripts into standalone executables with PyInstaller 6+.">
+  <link rel="icon" type="image/svg+xml" href="assets/app_icon.svg">
   <link rel="icon" type="image/png" href="assets/app_icon.png">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -15,9 +16,9 @@
   <header class="site-header">
     <div class="container header-inner">
       <a class="brand" href="#top">
-        <img src="assets/app_icon.png" alt="PyExe-Builder emblem" width="28" height="28">
+        <img src="assets/app_icon.svg" alt="PyExe-Builder 2D outlined emblem" width="28" height="28">
         <span class="brand-name">PyExe-Builder</span>
-        <span class="version-tag">v2.0.0</span>
+        <span class="version-tag">v2.1.0</span>
       </a>
       <nav class="site-nav" aria-label="Primary">
         <a href="#workbench">Workbench</a>
@@ -37,15 +38,16 @@
       <div class="container hero-grid">
         <div class="hero-copy">
           <p class="eyebrow">PYTHON 3.11+ / PYQT6 / PYINSTALLER 6+</p>
-          <h1>A drafting-bench GUI for PyInstaller executables.</h1>
+          <h1>A drafting-bench GUI and CLI for PyInstaller executables.</h1>
           <p class="lead">
-            PyExe-Builder v2 turns PyInstaller flags, Windows VSVersionInfo resources,
-            hidden imports, and live build logs into a deterministic, auditable desktop workbench.
-            Zero shell injection. Zero telemetry. Self-hosted JetBrainsMono Nerd Font.
+            PyExe-Builder v2.1 turns PyInstaller flags, reusable JSON build profiles,
+            drag-and-drop workflows, Windows VSVersionInfo resources, and headless CI builds
+            into a deterministic, auditable workbench. Zero shell injection. Zero telemetry.
+            Self-hosted JetBrainsMono Nerd Font.
           </p>
           <div class="hero-actions">
-            <a class="btn btn-primary" href="https://github.com/VoxDroid/PyExe-Builder/releases/tag/v2.0.0" rel="noopener noreferrer">
-              Download v2.0.0
+            <a class="btn btn-primary" href="https://github.com/VoxDroid/PyExe-Builder/releases/tag/v2.1.0" rel="noopener noreferrer">
+              Download v2.1.0
             </a>
             <a class="btn btn-secondary" href="#command-lab">
               Try Command Lab
@@ -58,11 +60,11 @@
             </div>
             <div>
               <dt>UI Toolkit</dt>
-              <dd>PyQt6 (2 Themes)</dd>
+              <dd>PyQt6 + Headless CLI</dd>
             </div>
             <div>
               <dt>Iconography</dt>
-              <dd>Blender Cycles</dd>
+              <dd>2D Outlined Vector SVG</dd>
             </div>
             <div>
               <dt>License</dt>
@@ -71,8 +73,8 @@
           </dl>
         </div>
         <div class="hero-mark-card">
-          <img src="assets/hero_mark.png" alt="PyExe-Builder isometric precision press emblem" width="384" height="384">
-          <p class="caption">Isometric press emblem rendered headless in Blender Cycles.</p>
+          <img src="assets/app_icon.svg" alt="PyExe-Builder 2D outlined precision workbench emblem" width="320" height="320">
+          <p class="caption">2D outlined drafting-workbench vector emblem and matching in-app icon set.</p>
         </div>
       </div>
     </section>
@@ -93,7 +95,7 @@
           <img id="ui-preview-img" src="assets/ui_light.png" alt="PyExe-Builder desktop workbench in Drafting Paper light theme" width="1240" height="780">
         </div>
         <p id="ui-preview-caption" class="caption">
-          Real PyQt6 desktop capture: split configuration tabs, live shell-safe command preview, and HTML-escaped build console.
+          Real PyQt6 desktop capture: 2D outlined icons, profile presets, split configuration tabs, live shell-safe command preview, and HTML-escaped build console.
         </p>
       </div>
     </section>
@@ -105,7 +107,7 @@
             <p class="eyebrow">INTERACTIVE PREVIEW</p>
             <h2>PyInstaller Command Lab.</h2>
           </div>
-          <p class="muted-note">Test the exact platform-gated flag assembly used by the desktop core engine.</p>
+          <p class="muted-note">Browser preview mirroring core flag assembly and platform validation rules (desktop and CLI also support profiles, icons, splash screens, hooks, and metadata).</p>
         </div>
 
         <div class="lab-grid">
@@ -136,13 +138,21 @@
                 <option value="noarchive">noarchive</option>
               </select>
             </div>
+            <div class="field-row">
+              <label for="lab-collect">Collect All (--collect-all)</label>
+              <input id="lab-collect" type="text" placeholder="e.g. certifi, rich" aria-describedby="lab-notice">
+            </div>
+            <div class="field-row">
+              <label for="lab-exclude">Exclude Modules (--exclude-module)</label>
+              <input id="lab-exclude" type="text" placeholder="e.g. tkinter, unittest" aria-describedby="lab-notice">
+            </div>
             <div class="check-grid">
               <label class="check-item"><input id="lab-onefile" type="checkbox" checked> --onefile</label>
               <label class="check-item"><input id="lab-windowed" type="checkbox"> --windowed</label>
               <label class="check-item"><input id="lab-uac" type="checkbox"> --uac-admin</label>
               <label class="check-item"><input id="lab-clean" type="checkbox" checked> --clean</label>
               <label class="check-item"><input id="lab-strip" type="checkbox"> --strip</label>
-              <label class="check-item"><input id="lab-noupx" type="checkbox"> --noupx</label>
+              <label class="check-item"><input id="lab-noupx" type="checkbox" checked> --noupx</label>
             </div>
           </form>
 
@@ -168,30 +178,30 @@
             <p>
               Commands are assembled as strict argument vectors and launched via
               <code>subprocess.Popen</code> without <code>shell=True</code>.
-              Executable names reject traversal and Windows reserved device names.
+              Executable and module names reject traversal and Windows reserved device names.
             </p>
           </article>
           <article class="info-card">
-            <h3>Safe VSVersionInfo</h3>
+            <h3>JSON Profiles &amp; Headless CLI</h3>
             <p>
-              Windows version metadata is serialized using Python <code>repr()</code>
-              escaping into unique temporary files and verified by AST parsing tests,
-              preventing code injection into PyInstaller version specs.
+              Save and share versioned JSON build profiles from the desktop workbench,
+              then run <code>pyexe-builder-cli --dry-run profile.json</code> or
+              <code>--build profile.json</code> directly in CI pipelines.
             </p>
           </article>
           <article class="info-card">
-            <h3>Cancellable Runner</h3>
+            <h3>Cancellable Runner &amp; Log Export</h3>
             <p>
               Builds stream stdout and stderr line-by-line into an HTML-escaped console
-              with non-blocking process-group cancellation and automatic temporary file cleanup.
+              with non-blocking process-group cancellation, log export, and quick output folder access.
             </p>
           </article>
           <article class="info-card">
             <h3>Cross-Platform Parity</h3>
             <p>
               Platform-specific flags such as <code>--uac-admin</code>,
-              <code>--version-file</code>, and <code>--add-data</code> path separators
-              adapt cleanly to Windows, macOS, and Linux.
+              <code>--version-file</code>, <code>--splash</code>, and
+              <code>--add-data</code> separators adapt cleanly to Windows, macOS, and Linux.
             </p>
           </article>
         </div>
@@ -201,11 +211,12 @@
     <section id="install" class="section section-alt">
       <div class="container">
         <p class="eyebrow">QUICK START</p>
-        <h2>Run from source in three commands.</h2>
-        <pre class="code-box">git clone https://github.com/VoxDroid/PyExe-Builder.git
+        <h2>Run desktop or headless CLI in minutes.</h2>
+        <pre class="code-box" tabindex="0">git clone https://github.com/VoxDroid/PyExe-Builder.git
 cd PyExe-Builder
 pip install -e .
-pyexe-builder</pre>
+pyexe-builder
+pyexe-builder-cli --dry-run pyexe-profile.json</pre>
         <p class="muted-note">
           Or run <code>python start.py</code> to bootstrap an isolated virtual environment automatically.
         </p>
@@ -215,7 +226,7 @@ pyexe-builder</pre>
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span>PyExe-Builder v2.0.0 — MIT License</span>
+      <span>PyExe-Builder v2.1.0 — MIT License</span>
       <span>Maintained by <a href="https://github.com/VoxDroid" rel="noopener noreferrer">VoxDroid</a></span>
     </div>
   </footer>

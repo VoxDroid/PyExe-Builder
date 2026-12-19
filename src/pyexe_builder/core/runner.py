@@ -11,8 +11,24 @@ from pathlib import Path
 
 from pyexe_builder.core.command import resolve_python_executable
 from pyexe_builder.core.models import BuildResult, BuildStatus
+from pyexe_builder.core.validation import is_safe_package_spec
 
 LogCallback = Callable[[str, str], None]
+
+_STRIPPED_ENV_KEYS = (
+    "PYTHONPATH",
+    "PYTHONSTARTUP",
+    "PYTHONHOME",
+    "LD_PRELOAD",
+    "DYLD_INSERT_LIBRARIES",
+)
+
+
+def _sanitized_env() -> dict[str, str]:
+    """Return a copy of os.environ with Python/loader hijack variables removed."""
+    env = {k: v for k, v in os.environ.items() if k not in _STRIPPED_ENV_KEYS}
+    env["PYTHONSAFEPATH"] = "1"
+    return env
 
 
 def _terminate_process_tree(proc: subprocess.Popen[str], *, force: bool = False) -> None:
@@ -29,6 +45,13 @@ def _terminate_process_tree(proc: subprocess.Popen[str], *, force: bool = False)
                         timeout=5,
                     )
             else:
+                ctrl_break = getattr(signal, "CTRL_BREAK_EVENT", None)
+                if ctrl_break is not None:
+                    try:
+                        os.kill(proc.pid, ctrl_break)
+                        return
+                    except OSError:
+                        pass
                 proc.terminate()
         else:
             sig = getattr(signal, "SIGKILL", signal.SIGTERM) if force else signal.SIGTERM
@@ -114,6 +137,7 @@ class SubprocessBuildRunner:
 
         popen_kwargs: dict[str, object] = {
             "cwd": str(cwd) if cwd is not None else None,
+            "env": _sanitized_env(),
             "stdout": subprocess.PIPE,
             "stderr": subprocess.STDOUT,
             "text": True,
@@ -215,42 +239,74 @@ def install_requirements_subprocess(
     cancel_check: Callable[[], bool] | None = None,
     timeout_seconds: float = 300.0,
 ) -> tuple[bool, list[str]]:
-    """Install explicitly approved PyPI dependencies via pip subprocess."""
+    """Install explicitly approved PyPI dependencies via cancellable pip subprocess."""
     py_exe = resolve_python_executable(python_executable or "")
     failed: list[str] = []
+    env = _sanitized_env()
     for dep in deps:
         if cancel_check is not None and cancel_check():
             if on_log is not None:
                 on_log("Dependency installation cancelled.", "WARNING")
             return False, failed
-        if dep.startswith("-"):
+        if not is_safe_package_spec(dep):
             failed.append(dep)
             if on_log is not None:
-                on_log(f"Rejected unsafe pip flag argument: {dep}", "ERROR")
+                on_log(f"Rejected unsafe pip requirement: {dep}", "ERROR")
             continue
 
         cmd = [py_exe, "-m", "pip", "install", "--", dep]
         if on_log is not None:
             on_log(f"Installing dependency: {dep}", "INFO")
+
+        popen_kwargs: dict[str, object] = {
+            "env": env,
+            "stdout": subprocess.PIPE,
+            "stderr": subprocess.PIPE,
+            "text": True,
+            "encoding": "utf-8",
+            "errors": "replace",
+        }
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        else:
+            popen_kwargs["start_new_session"] = True
+
         try:
-            proc = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                check=False,
-                timeout=timeout_seconds,
-            )
-        except (OSError, subprocess.TimeoutExpired) as exc:
+            proc = subprocess.Popen(cmd, **popen_kwargs)  # type: ignore[call-overload]
+        except OSError as exc:
             failed.append(dep)
             if on_log is not None:
                 on_log(f"Failed to install {dep}: {exc}", "ERROR")
             continue
 
+        deadline = time.monotonic() + timeout_seconds
+        cancelled = False
+        timed_out = False
+        while proc.poll() is None:
+            if cancel_check is not None and cancel_check():
+                _terminate_process_tree(proc, force=True)
+                cancelled = True
+                break
+            if time.monotonic() >= deadline:
+                _terminate_process_tree(proc, force=True)
+                timed_out = True
+                break
+            time.sleep(0.05)
+
+        stdout_text, stderr_text = proc.communicate()
+        if cancelled:
+            if on_log is not None:
+                on_log("Dependency installation cancelled.", "WARNING")
+            return False, failed
+        if timed_out:
+            failed.append(dep)
+            if on_log is not None:
+                on_log(f"Failed to install {dep}: timed out after {timeout_seconds}s", "ERROR")
+            continue
+
         if proc.returncode != 0:
             failed.append(dep)
             if on_log is not None:
-                detail = (proc.stderr or proc.stdout).strip() or "pip error"
+                detail = (stderr_text or stdout_text).strip() or "pip error"
                 on_log(f"Failed to install {dep}: {detail}", "ERROR")
     return len(failed) == 0, failed

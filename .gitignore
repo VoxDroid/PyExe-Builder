@@ -21,3 +21,4 @@ htmlcov/
 Thumbs.db
 .vscode/
 .idea/
+.coverage.*

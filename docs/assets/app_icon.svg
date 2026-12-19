@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Base 2D drafting card with bold architectural outline -->
+  <rect x="28" y="28" width="456" height="456" rx="92" fill="#F6F5F2" stroke="#161614" stroke-width="22"/>
+  <!-- Inner hairline drafting frame -->
+  <rect x="60" y="60" width="392" height="392" rx="64" fill="none" stroke="#D6D3CB" stroke-width="6"/>
+  <!-- Corner registration ticks -->
+  <path d="M96 96 h20 M96 96 v20 M416 96 h-20 M416 96 v20 M96 416 h20 M96 416 v-20 M416 416 h-20 M416 416 v-20"
+        fill="none" stroke="#858075" stroke-width="6" stroke-linecap="round"/>
+
+  <!-- 2D Outlined Executable Window Frame -->
+  <rect x="116" y="128" width="280" height="240" rx="28" fill="#FFFFFF" stroke="#161614" stroke-width="18" stroke-linejoin="round"/>
+  <!-- Window titlebar divider -->
+  <line x1="116" y1="188" x2="396" y2="188" stroke="#161614" stroke-width="14"/>
+  <!-- Outlined window control dots -->
+  <circle cx="154" cy="158" r="10" fill="#AD4318" stroke="#161614" stroke-width="6"/>
+  <circle cx="188" cy="158" r="10" fill="#F6F5F2" stroke="#161614" stroke-width="6"/>
+  <circle cx="222" cy="158" r="10" fill="#F6F5F2" stroke="#161614" stroke-width="6"/>
+
+  <!-- Code prompt chevron (2D outlined copper accent) -->
+  <polyline points="164,234 214,274 164,314" fill="none" stroke="#AD4318" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Output package / executable block (2D outlined) -->
+  <rect x="242" y="232" width="110" height="84" rx="14" fill="#FAF1EC" stroke="#161614" stroke-width="16" stroke-linejoin="round"/>
+  <!-- Package seal cross-lines -->
+  <line x1="297" y1="232" x2="297" y2="316" stroke="#AD4318" stroke-width="12"/>
+  <line x1="242" y1="274" x2="352" y2="274" stroke="#161614" stroke-width="12"/>
+  <!-- Small center node -->
+  <circle cx="297" cy="274" r="11" fill="#FFFFFF" stroke="#161614" stroke-width="8"/>
+
+  <!-- Bottom build baseline indicator -->
+  <line x1="156" y1="400" x2="276" y2="400" stroke="#161614" stroke-width="14" stroke-linecap="round"/>
+  <line x1="306" y1="400" x2="356" y2="400" stroke="#AD4318" stroke-width="14" stroke-linecap="round"/>
+</svg>

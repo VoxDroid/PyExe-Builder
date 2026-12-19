@@ -2,30 +2,27 @@
 
 All notable changes to PyExe-Builder are documented in this file.
 
+## [2.1.0] - 2026-12-19
+
+### Added
+- **2D Outlined Vector Iconography**: Replaced 3D icons with crisp 2D outlined vector SVGs, HiDPI PNGs, and multi-size `.ico` generated via `scripts/render_icons.py` (`cairosvg` + `Pillow`), including stateful icons for disabled primary actions, danger hover states, and checked checkboxes.
+- **Versioned JSON Build Profiles**: Added `pyexe_builder.core.profiles` (`save_profile`, `load_profile`, `serialize_build_config`, `deserialize_build_config`) with strict schema validation, atomic writes, size limits, and relative-path resolution.
+- **Headless CLI**: Added `pyexe-builder-cli` console entry point and `pyexe_builder.core.cli` (`--version`, `--dry-run <profile.json>`, `--build <profile.json>`) with lazy Qt imports in `__main__.py`.
+- **Expanded PyInstaller 6+ Controls**: Added `--collect-all`, `--exclude-module`, `--runtime-hook`, `--splash`, custom `--workpath`/`--specpath`, and Windows `ProductName` / `LegalTrademarks` metadata fields.
+- **Workbench Ergonomics**: Added Save/Load/Reset profile toolbar actions, drag-and-drop support for `.py`/`.pyw`/`.json`/icon files, keyboard shortcuts (`Ctrl+B`, `Ctrl+S`, `Ctrl+O`, `Ctrl+Shift+C`, `Esc`), Export Log, and Open Output Folder.
+
+### Security & Reliability
+- Hardened path validation against null bytes, UNC network paths, circular symlink loops, `ENAMETOOLONG`, Unicode digit bypasses, drive-relative bundle destinations, and forged image headers.
+- Sanitized subprocess environments (`PYTHONSAFEPATH=1`, stripped `PYTHONPATH`/`PYTHONSTARTUP`/`PYTHONHOME`/`LD_PRELOAD`/`DYLD_INSERT_LIBRARIES`) and upgraded `requirements.txt` installation to cancellable `Popen` with strict PEP 508 validation.
+- Fixed WCAG 2.1 AA contrast for light-theme console `SUCCESS` text, dark-theme `QProgressBar`, scrollbars, and button focus rings.
+- Restored native UTF-8 diacritics across `Español`, `Français`, and `Deutsch` catalogs and added `setBuddy` / `setAccessibleName` / tooltip shortcut hints across all controls.
+- Enforced **100% statement and branch coverage** across the entire `pyexe_builder` package.
+
 ## [2.0.0] - 2026-12-19
 
 ### Added
-- Modular `src/pyexe_builder/` architecture separating `core/`, `i18n/`, and `ui/`.
-- PEP 621 `pyproject.toml` packaging with `pyexe-builder` GUI script entry point.
-- Non-blocking `QThread` + `subprocess.Popen` build runner with live log streaming and **Cancel Build**.
-- Live PyInstaller 6+ command preview pane with one-click copy.
-- Calibrated **Drafting Paper** (light) and **Graphite Bench** (dark) themes with self-hosted **JetBrainsMono Nerd Font**.
-- Headless Blender Cycles iconography pipeline (`scripts/render_icons.py`) producing `app_icon.png`, multi-size `app_icon.ico`, and light/dark UI icon sets.
-- 100% branch coverage `pytest` suite across `core`, `i18n`, and `ui.theme`, plus `ruff` and `mypy --strict`.
-- Cross-platform GitHub Actions CI, PyInstaller release bundling workflow, and CSP-hardened GitHub Pages site (`docs/`).
-
-### Changed
-- `auto_deps` now defaults to off and requires explicit user confirmation after parsing `requirements.txt`.
-- Replaced bare `--debug` checkbox with explicit PyInstaller 6+ `--debug=<mode>` selector.
-- Gated `--version-file` and `--uac-admin` flags to Windows (`win32`) only.
-- Completed 4-language localization (`en`, `ja`, `ko`, `fil`) with strict key parity.
-
-### Security
-- Fixed `VSVersionInfo` template code injection via strict `repr()` string serialization and integer version validation.
-- Added `app_name` path-traversal and Windows reserved-name sanitization.
-- Added `html.escape()` to console log rendering to prevent HTML/rich-text injection.
-- Filtered pip CLI flags (`-r`, `--index-url`, etc.) when parsing `requirements.txt`.
-
-### Removed
-- Removed defunct PyInstaller `--key` flag (removed in PyInstaller 6.0) and plaintext key logging.
-- Removed `qtawesome` runtime dependency, legacy `Poppins-Regular.ttf`, and duplicate `icon.ico`.
+- Ground-up Python 3.11+ & PyQt6 modernization with `src/pyexe_builder/` package architecture.
+- Self-hosted JetBrainsMono Nerd Font and WCAG 2.1 AA Drafting Paper (Light) and Graphite Bench (Dark) themes.
+- Strict `argv`-only PyInstaller 6+ command builder, process-group cancellable `SubprocessBuildRunner`, and injection-safe `VSVersionInfo` generator.
+- 7-language i18n catalog (`en`, `es`, `fr`, `de`, `ja`, `ko`, `fil`).
+- GitHub Actions CI matrix, cross-platform Release workflow, and GitHub Pages showcase with interactive Command Lab.

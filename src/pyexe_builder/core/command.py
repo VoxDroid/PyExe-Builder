@@ -10,9 +10,14 @@ from pathlib import Path
 
 from pyexe_builder.core.models import BuildConfig, DebugMode
 from pyexe_builder.core.validation import (
+    _VALID_IMAGE_EXTS,
+    _VALID_SPLASH_EXTS,
     ValidationError,
+    _has_valid_image_magic,
     parse_data_entries,
     parse_hidden_imports,
+    parse_module_names,
+    parse_runtime_hooks,
     sanitize_app_name,
     validate_build_config,
 )
@@ -21,7 +26,10 @@ from pyexe_builder.core.validation import (
 def resolve_python_executable(explicit: str = "") -> str:
     """Resolve a real Python interpreter, avoiding frozen-executable self-relaunch."""
     if explicit.strip():
-        return explicit.strip()
+        cleaned = explicit.strip()
+        if cleaned.startswith("-") or "\x00" in cleaned or "\r" in cleaned or "\n" in cleaned:
+            raise ValidationError(f"Invalid Python executable path: {cleaned!r}")
+        return cleaned
     if getattr(sys, "frozen", False):
         found = shutil.which("python3") or shutil.which("python")
         if not found:
@@ -81,25 +89,37 @@ def build_pyinstaller_command(
 
     if config.icon_path.strip():
         icon_raw = config.icon_path.strip()
-        if icon_raw == "NONE":
+        if icon_raw.upper() == "NONE":
             cmd.append("--icon=NONE")
         else:
             icon_path = Path(icon_raw).expanduser()
             if not icon_path.is_absolute():
                 icon_path = (script_path.parent / icon_path).resolve()
-            if icon_path.is_file() and icon_path.suffix.lower() in {
-                ".ico",
-                ".icns",
-                ".png",
-                ".jpg",
-                ".jpeg",
-                ".bmp",
-                ".webp",
-            }:
+            ext = icon_path.suffix.lower()
+            if (
+                icon_path.is_file()
+                and ext in _VALID_IMAGE_EXTS
+                and _has_valid_image_magic(icon_path, ext)
+            ):
                 cmd.append(f"--icon={icon_path}")
 
+    if config.splash_image.strip() and target_platform != "darwin":
+        splash_path = Path(config.splash_image.strip()).expanduser()
+        if not splash_path.is_absolute():
+            splash_path = (script_path.parent / splash_path).resolve()
+        splash_ext = splash_path.suffix.lower()
+        if (
+            splash_path.is_file()
+            and splash_ext in _VALID_SPLASH_EXTS
+            and _has_valid_image_magic(splash_path, splash_ext)
+        ):
+            cmd.append(f"--splash={splash_path}")
+
     if version_file is not None and target_platform == "win32":
-        cmd.append(f"--version-file={version_file.resolve()}")
+        resolved_ver = version_file.resolve()
+        if not resolved_ver.is_file():
+            raise ValidationError(f"Version file does not exist: {resolved_ver}")
+        cmd.append(f"--version-file={resolved_ver}")
 
     if config.admin_access and target_platform == "win32":
         cmd.append("--uac-admin")
@@ -129,6 +149,17 @@ def build_pyinstaller_command(
 
     for module_name in parse_hidden_imports(config.hidden_imports):
         cmd.append(f"--hidden-import={module_name}")
+
+    for pkg_name in parse_module_names(config.collect_all, label="collect-all"):
+        cmd.append(f"--collect-all={pkg_name}")
+
+    for mod_name in parse_module_names(config.exclude_modules, label="exclude-module"):
+        cmd.append(f"--exclude-module={mod_name}")
+
+    hooks, hook_warnings = parse_runtime_hooks(config.runtime_hooks, base_dir=script_path.parent)
+    warnings.extend(hook_warnings)
+    for hook in hooks:
+        cmd.append(f"--runtime-hook={hook}")
 
     sep = ";" if target_platform == "win32" else ":"
 

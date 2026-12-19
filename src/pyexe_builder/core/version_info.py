@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+import unicodedata
 from pathlib import Path
 
 from pyexe_builder.core.models import VersionMetadata
@@ -9,8 +10,11 @@ from pyexe_builder.core.validation import parse_version_tuple, sanitize_app_name
 
 
 def _safe_str(value: str) -> str:
-    """Safely encode a metadata string as a Python literal, blocking code injection."""
-    cleaned = value.replace("\r\n", " ").replace("\n", " ").replace("\r", " ").replace("\x00", "")
+    """Safely encode a metadata string as a Python literal, stripping control/bidi characters."""
+    normalized = value.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+    cleaned = "".join(
+        ch for ch in normalized if unicodedata.category(ch) not in ("Cc", "Cf")
+    )
     return repr(cleaned)
 
 
@@ -23,6 +27,7 @@ def generate_version_info(metadata: VersionMetadata, app_name: str) -> str:
     company = _safe_str(metadata.company_name or "Independent")
     description = _safe_str(metadata.product_description or safe_name)
     copyright_text = _safe_str(metadata.copyright_text)
+    trademark = _safe_str(metadata.trademark)
     product_name = _safe_str(metadata.product_name or safe_name)
     internal_name = _safe_str(safe_name)
     orig_filename = _safe_str(f"{safe_name}.exe")
@@ -52,6 +57,7 @@ def generate_version_info(metadata: VersionMetadata, app_name: str) -> str:
             f"          StringStruct('FileVersion', {ver_literal}),",
             f"          StringStruct('InternalName', {internal_name}),",
             f"          StringStruct('LegalCopyright', {copyright_text}),",
+            f"          StringStruct('LegalTrademarks', {trademark}),",
             f"          StringStruct('OriginalFilename', {orig_filename}),",
             f"          StringStruct('ProductName', {product_name}),",
             f"          StringStruct('ProductVersion', {ver_literal}),",

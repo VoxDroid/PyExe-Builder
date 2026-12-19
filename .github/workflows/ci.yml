@@ -9,10 +9,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lint-and-test:
     name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -44,7 +49,7 @@ jobs:
         run: ruff check src tests scripts app.py start.py
 
       - name: Type-check with mypy
-        run: mypy src
+        run: mypy src tests
 
       - name: Run test suite with 100% coverage gate
         env:
