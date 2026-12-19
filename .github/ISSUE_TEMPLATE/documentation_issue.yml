@@ -27,7 +27,7 @@ body:
     attributes:
       label: Documentation Location
       description: Where is the issue located?
-      placeholder: e.g., README.md, docs/index.md
+      placeholder: e.g., README.md, docs/index.html
     validations:
       required: true
   - type: textarea

@@ -2,35 +2,27 @@
 
 ## Supported Versions
 
-The PyExe Builder Professional project currently supports the latest release. Security updates will be applied to the `main` branch and included in subsequent releases.
+Security updates are provided for the following versions of PyExe-Builder:
 
-| Version | Supported          |
-|---------|--------------------|
-| Latest  | ✅                 |
-| Older   | ❌                 |
+| Version | Supported |
+| ------- | --------- |
+| 2.0.x   | Yes       |
+| < 2.0   | No        |
 
 ## Reporting a Vulnerability
 
-We take the security of the PyExe Builder Professional project seriously. If you discover a security vulnerability, please report it responsibly by following these steps:
+If you discover a security vulnerability in PyExe-Builder, please report it responsibly through GitHub Security Advisories at https://github.com/VoxDroid/PyExe-Builder/security/advisories/new or contact the maintainer directly.
 
-1. **Do Not Disclose Publicly**: Avoid disclosing the issue in public forums, such as GitHub issues, until it has been addressed.
-2. **Contact the Maintainer**: Send a detailed report to the project maintainer at [@VoxDroid](https://github.com/VoxDroid) via GitHub or through other private communication channels (e.g., email, if provided).
-3. **Provide Details**:
-   - Describe the vulnerability and its potential impact.
-   - Include steps to reproduce the issue, if possible.
-   - Specify the affected version or commit.
-4. **Expect a Response**: The maintainer will acknowledge your report within 48 hours and work with you to assess and address the issue.
+Please include:
+- A clear description of the vulnerability and affected component
+- Minimal reproduction steps or proof-of-concept
+- Potential impact and any suggested remediation
 
-## Resolution Process
-- Once a vulnerability is confirmed, the maintainers will prioritize and develop a fix.
-- A patch will be applied to the `main` branch and included in the next release.
-- You will be notified when the issue is resolved and credited (if desired) in the release notes or documentation, unless you prefer to remain anonymous.
+You can expect an initial acknowledgement within 48 hours and regular status updates until a fix is released.
 
 ## Security Best Practices
-To enhance the security of your local setup:
-- Keep dependencies up to date by running `pip install --upgrade -r requirements.txt` within the virtual environment.
-- Use Python 3.8+ to ensure compatibility with the latest security patches.
-- Avoid exposing sensitive data in configuration files or generated executables.
-- Ensure proper access controls for the application if deployed.
 
-Thank you for helping keep PyExe Builder Professional secure!
+- Keep dependencies up to date using `pip install --upgrade -e .`
+- Use Python 3.11 or newer
+- Review `requirements.txt` entries before approving automatic dependency installation
+- Verify SHA-256 checksums for downloaded release binaries
