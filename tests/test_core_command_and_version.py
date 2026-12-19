@@ -269,3 +269,31 @@ def test_models_resources_and_command_edge_branches(
     monkeypatch.setattr(os, "fdopen", _fail_fdopen)
     with pytest.raises(OSError, match="disk full"):
         write_version_info_file(VersionMetadata(), "demo_app", tmp_path)
+
+
+def test_write_version_info_cleans_up_on_write_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import os
+
+    class _FailWriteHandle:
+        def __enter__(self) -> _FailWriteHandle:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+        def write(self, _data: str) -> int:
+            raise OSError("disk full")
+
+    real_close = os.close
+
+    def fake_fdopen(fd: int, *_args: object, **_kwargs: object) -> _FailWriteHandle:
+        real_close(fd)
+        return _FailWriteHandle()
+
+    monkeypatch.setattr(os, "fdopen", fake_fdopen)
+    with pytest.raises(OSError, match="disk full"):
+        write_version_info_file(VersionMetadata(), "MyApp", tmp_path)
+    assert list(tmp_path.glob("pyexe_version_*.txt")) == []

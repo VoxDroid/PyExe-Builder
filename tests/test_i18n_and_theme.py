@@ -99,3 +99,16 @@ def test_themes_stylesheet_and_wcag_aa_contrast() -> None:
     # Clamping bounds
     assert "font-size: 10px;" in build_stylesheet(THEMES["light"], font_size=4)
     assert "font-size: 16px;" in build_stylesheet(THEMES["dark"], font_size=30)
+
+
+def test_all_languages_placeholder_parity() -> None:
+    import string
+
+    en_map = TRANSLATIONS["en"]
+    for lang, mapping in TRANSLATIONS.items():
+        for key, val in mapping.items():
+            en_fields = {
+                f for _, f, _, _ in string.Formatter().parse(en_map[key]) if f is not None
+            }
+            val_fields = {f for _, f, _, _ in string.Formatter().parse(val) if f is not None}
+            assert val_fields == en_fields, f"Placeholder mismatch in {lang}.{key}"

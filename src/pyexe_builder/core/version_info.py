@@ -85,12 +85,17 @@ def write_version_info_file(
         suffix=".txt",
         dir=str(target_dir),
     )
+    tmp_path = Path(tmp_name)
     try:
         handle = os.fdopen(fd, "w", encoding="utf-8")
     except Exception:
         os.close(fd)
-        Path(tmp_name).unlink(missing_ok=True)
+        tmp_path.unlink(missing_ok=True)
         raise
-    with handle:
-        handle.write(content)
-    return Path(tmp_name)
+    try:
+        with handle:
+            handle.write(content)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+    return tmp_path

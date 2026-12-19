@@ -219,6 +219,7 @@ class MainWindow(QMainWindow):
         self._last_output_dir: Path | None = None
         self._status_key = "status_ready"
         self._tab_anim: QPropertyAnimation | None = None
+        self._tab_anim_widget: QWidget | None = None
         self._tray_icon: QSystemTrayIcon | None = None
         self._cancel_icon_normal = QIcon()
         self._cancel_icon_hover = QIcon()
@@ -297,7 +298,10 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
     def dragEnterEvent(self, event: QDragEnterEvent | None) -> None:  # noqa: N802
-        if event is None or self._is_building:
+        if event is None:
+            return
+        if self._is_building:
+            event.ignore()
             return
         mime = event.mimeData()
         if mime is not None and mime.hasUrls() and any(u.isLocalFile() for u in mime.urls()):
@@ -306,7 +310,10 @@ class MainWindow(QMainWindow):
             event.ignore()
 
     def dropEvent(self, event: QDropEvent | None) -> None:  # noqa: N802
-        if event is None or self._is_building:
+        if event is None:
+            return
+        if self._is_building:
+            event.ignore()
             return
         mime = event.mimeData()
         if mime is None or not mime.hasUrls():
@@ -739,6 +746,9 @@ class MainWindow(QMainWindow):
         if self._tab_anim is not None:
             self._tab_anim.stop()
             self._tab_anim = None
+        if self._tab_anim_widget is not None:
+            self._tab_anim_widget.setGraphicsEffect(None)
+            self._tab_anim_widget = None
         effect = QGraphicsOpacityEffect(widget)
         widget.setGraphicsEffect(effect)
         anim = QPropertyAnimation(effect, b"opacity", self)
@@ -747,12 +757,14 @@ class MainWindow(QMainWindow):
         anim.setEndValue(1.0)
         anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         anim.finished.connect(lambda: self._cleanup_animation(widget))
+        self._tab_anim_widget = widget
         self._tab_anim = anim
         anim.start()
 
     def _cleanup_animation(self, widget: QWidget) -> None:
         widget.setGraphicsEffect(None)
         self._tab_anim = None
+        self._tab_anim_widget = None
 
     def _on_settings_changed(self) -> None:
         if not self._ui_ready:
@@ -826,6 +838,14 @@ class MainWindow(QMainWindow):
         self.build_button.setToolTip(f"{t(lang, 'build_btn')} (Ctrl+B)")
         self.cancel_button.setText(t(lang, "cancel_btn"))
         self.cancel_button.setToolTip(f"{t(lang, 'cancel_btn')} (Esc)")
+        self.reset_btn.setToolTip(self.reset_btn.text())
+        self.export_log_btn.setToolTip(t(lang, "export_log"))
+        self.clear_console_btn.setToolTip(t(lang, "clear_console"))
+        self.open_output_btn.setToolTip(t(lang, "open_output"))
+        self.tabs.setAccessibleName(t(lang, "app_title"))
+        self.command_preview.setAccessibleName(t(lang, "cmd_preview_title"))
+        self.console.setAccessibleName(t(lang, "console_title"))
+        self.progress_bar.setAccessibleName(t(lang, "status_building"))
         self.status_label.setText(t(lang, self._status_key))
         self._retranslate_tray()
 

@@ -332,9 +332,18 @@ QCheckBox::indicator:focus {{
     border: 2px solid {theme.accent};
 }}
 
+QCheckBox::indicator:hover {{
+    border-color: {theme.accent};
+}}
+
 QCheckBox::indicator:disabled {{
     background-color: {theme.surface_alt};
     border-color: {theme.border};
+}}
+
+QCheckBox::indicator:checked:disabled {{
+    background-color: {theme.border_strong};
+    border-color: {theme.border_strong};
 }}
 
 QPushButton {{
@@ -527,9 +536,28 @@ QMenu::item {{
     border-radius: 4px;
 }}
 
+QScrollBar::handle:vertical:hover,
+QScrollBar::handle:horizontal:hover {{
+    background-color: {theme.ink_muted};
+}}
+
+QAbstractScrollArea::corner {{
+    background-color: {theme.canvas};
+}}
+
 QMenu::item:selected {{
     background-color: {theme.accent_tint};
     color: {theme.accent};
+}}
+
+QMenu::item:disabled {{
+    color: {theme.ink_muted};
+}}
+
+QMenu::separator {{
+    height: 1px;
+    background-color: {theme.border};
+    margin: 4px 8px;
 }}
 
 QToolTip {{

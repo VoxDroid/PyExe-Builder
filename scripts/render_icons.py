@@ -215,7 +215,7 @@ def main() -> None:
     # 2. Checkbox Checkmark (2D outlined white check)
     check_svg = build_check_svg()
     (ICONS_ROOT / "check.svg").write_text(check_svg, encoding="utf-8")
-    render_svg_to_png(check_svg, ICONS_ROOT / "check.png", 16)
+    render_svg_to_png(check_svg, ICONS_ROOT / "check.png", 32)
 
     # 3. In-App Icons (Light & Dark 2D outlined sets at 32x32 2x HiDPI PNG + SVG)
     for variant, stroke, accent, muted, error, error_ink in (

@@ -178,3 +178,35 @@ def test_load_and_save_profile_error_paths(
     )
     with pytest.raises(ValidationError, match="Could not save"):
         save_profile(BuildConfig(script_path=""), tmp_path / "sub" / "out.json")
+
+
+def test_profile_rejects_excessive_list_items() -> None:
+    from pyexe_builder.core.profiles import MAX_LIST_ITEMS
+
+    with pytest.raises(ValidationError, match="exceeds maximum"):
+        deserialize_build_config({"hidden_imports": ["mod"] * (MAX_LIST_ITEMS + 1)})
+
+
+def test_save_profile_rejects_symlink_and_fdopen_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import os
+
+    target = tmp_path / "real.json"
+    target.write_text("{}", encoding="utf-8")
+    link = tmp_path / "link.json"
+    try:
+        link.symlink_to(target)
+    except OSError:
+        monkeypatch.setattr(Path, "is_symlink", lambda self: self.name == "link.json")
+
+    with pytest.raises(ValidationError, match="symlink"):
+        save_profile(BuildConfig(script_path=""), link)
+
+    def boom_fdopen(_fd: int, *_args: object, **_kwargs: object) -> object:
+        raise OSError("fdopen failed")
+
+    monkeypatch.setattr(os, "fdopen", boom_fdopen)
+    with pytest.raises(ValidationError, match="Could not save build profile"):
+        save_profile(BuildConfig(script_path=""), tmp_path / "fdopen_fail.json")
