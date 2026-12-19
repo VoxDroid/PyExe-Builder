@@ -725,3 +725,18 @@ def test_main_window_start_build_cancel_and_shortcuts(
     win._worker = None
 
     win.close()
+
+
+def test_drag_and_drop_ignored_while_building(qapp: QApplication) -> None:
+    win = MainWindow()
+    win._is_building = True
+    ignored_flags: list[str] = []
+
+    class _FakeDragWhileBuilding:
+        def ignore(self) -> None:
+            ignored_flags.append("drag_ignored_while_building")
+
+    win.dragEnterEvent(_FakeDragWhileBuilding())  # type: ignore[arg-type]
+    win.dropEvent(_FakeDragWhileBuilding())  # type: ignore[arg-type]
+    assert len(ignored_flags) == 2
+    win.close()

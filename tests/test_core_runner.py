@@ -116,7 +116,16 @@ class _FakePipProc:
             return None
         return self.returncode
 
-    def communicate(self, *_args: object, **_kwargs: object) -> tuple[str, str]:
+    def communicate(
+        self,
+        *_args: object,
+        timeout: float | None = None,
+        **_kwargs: object,
+    ) -> tuple[str, str]:
+        if timeout is not None and self._polls_left > 0:
+            self._polls_left -= 1
+            time.sleep(0.01)
+            raise subprocess.TimeoutExpired(cmd=self.args, timeout=timeout)
         return self._stdout, self._stderr
 
     def kill(self) -> None:
@@ -406,3 +415,51 @@ def test_runner_terminate_process_tree_and_edge_branches(
     runner5 = SubprocessBuildRunner()
     monkeypatch.setattr(subprocess, "Popen", lambda *_a, **_kw: FakeProc())
     assert runner5.run(["win_fake"], cwd=tmp_path).status == BuildStatus.SUCCESS
+
+
+def test_sanitized_env_strips_hijack_and_pip_vars(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pyexe_builder.core.runner import _sanitized_env
+
+    monkeypatch.setenv("PYTHONPATH", "/tmp/evil")
+    monkeypatch.setenv("LD_PRELOAD", "/tmp/evil.so")
+    monkeypatch.setenv("PIP_INDEX_URL", "https://evil.example/simple")
+    monkeypatch.setenv("SAFE_CUSTOM_VAR", "keep-me")
+
+    env_build = _sanitized_env()
+    assert "PYTHONPATH" not in env_build
+    assert "LD_PRELOAD" not in env_build
+    assert env_build["PIP_INDEX_URL"] == "https://evil.example/simple"
+    assert env_build["SAFE_CUSTOM_VAR"] == "keep-me"
+    assert env_build["PYTHONSAFEPATH"] == "1"
+
+    env_pip = _sanitized_env(strip_pip=True)
+    assert "PIP_INDEX_URL" not in env_pip
+    assert env_pip["SAFE_CUSTOM_VAR"] == "keep-me"
+
+
+def test_windows_force_kill_fallback_without_taskkill(monkeypatch: pytest.MonkeyPatch) -> None:
+    import shutil
+
+    from pyexe_builder.core.runner import _terminate_process_tree
+
+    fp = _FakePipProc(returncode=1)
+    monkeypatch.setattr(os, "name", "nt")
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    _terminate_process_tree(fp, force=True)  # type: ignore[arg-type]
+    assert fp.killed
+
+
+def test_install_requirements_polls_then_succeeds(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(os, "name", "posix")
+    monkeypatch.setattr(
+        subprocess,
+        "Popen",
+        lambda _cmd, **_kwargs: _FakePipProc(returncode=0, stdout="ok", polls_before_done=1),
+    )
+    ok, failed = install_requirements_subprocess(
+        ["slowokpkg"],
+        python_executable="/usr/bin/python3",
+        timeout_seconds=5.0,
+    )
+    assert ok
+    assert failed == []

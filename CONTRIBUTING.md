@@ -30,7 +30,7 @@ Before opening a pull request, ensure all checks pass locally:
 
 ```bash
 ruff check src tests scripts app.py start.py
-mypy src
+mypy src tests
 QT_QPA_PLATFORM=offscreen pytest --cov --cov-report=term-missing
 ```
 

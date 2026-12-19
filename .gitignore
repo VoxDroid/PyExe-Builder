@@ -22,3 +22,5 @@ Thumbs.db
 .vscode/
 .idea/
 .coverage.*
+*.app/
+Desktop.ini

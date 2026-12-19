@@ -10,7 +10,7 @@ readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "VoxDroid" }]
 requires-python = ">=3.11"
-keywords = ["pyinstaller", "pyqt6", "packaging", "executable", "gui", "desktop", "cli"]
+keywords = ["pyinstaller", "pyqt6", "packaging", "executable", "gui", "desktop", "cli", "cross-platform", "profiles", "json"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Environment :: X11 Applications :: Qt",
@@ -46,6 +46,8 @@ icons = [
 Homepage = "https://voxdroid.github.io/PyExe-Builder/"
 Repository = "https://github.com/VoxDroid/PyExe-Builder"
 Issues = "https://github.com/VoxDroid/PyExe-Builder/issues"
+Changelog = "https://github.com/VoxDroid/PyExe-Builder/blob/main/CHANGELOG.md"
+Documentation = "https://voxdroid.github.io/PyExe-Builder/"
 
 [project.scripts]
 pyexe-builder-cli = "pyexe_builder.core.cli:main"

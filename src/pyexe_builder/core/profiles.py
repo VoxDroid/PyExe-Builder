@@ -13,6 +13,7 @@ from pyexe_builder.core.validation import ValidationError, _safe_resolve
 
 PROFILE_SCHEMA_VERSION = 1
 MAX_PROFILE_BYTES = 1024 * 1024
+MAX_LIST_ITEMS = 500
 
 _ALLOWED_TOP_KEYS = frozenset(
     {
@@ -74,6 +75,8 @@ def _expect_str_tuple(data: dict[str, Any], key: str) -> tuple[str, ...]:
     val = data.get(key, [])
     if not isinstance(val, list) or not all(isinstance(item, str) for item in val):
         raise ValidationError(f"Profile field {key!r} must be a list of strings.")
+    if len(val) > MAX_LIST_ITEMS:
+        raise ValidationError(f"Profile field {key!r} exceeds maximum of {MAX_LIST_ITEMS} items.")
     if any("\x00" in item for item in val):
         raise ValidationError(f"Profile field {key!r} contains an invalid null byte.")
     return tuple(val)
@@ -208,6 +211,9 @@ def deserialize_build_config(payload: object, *, base_dir: Path | None = None) -
 
 def save_profile(config: BuildConfig, path: Path) -> Path:
     """Save a BuildConfig atomically as formatted UTF-8 JSON."""
+    raw_target = Path(str(path)).expanduser()
+    if raw_target.is_symlink():
+        raise ValidationError(f"Refusing to overwrite symlink profile path: {raw_target}")
     target = _safe_resolve(str(path), base_dir=None, label="Profile path")
     serialized = json.dumps(serialize_build_config(config), indent=2, ensure_ascii=False) + "\n"
     tmp_path: Path | None = None
@@ -219,14 +225,20 @@ def save_profile(config: BuildConfig, path: Path) -> Path:
             dir=str(target.parent),
         )
         tmp_path = Path(tmp_name)
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        try:
+            handle = os.fdopen(fd, "w", encoding="utf-8")
+        except Exception:
+            os.close(fd)
+            raise
+        with handle:
             handle.write(serialized)
         os.replace(tmp_path, target)
         tmp_path = None
     except OSError as exc:
+        raise ValidationError(f"Could not save build profile: {exc}") from exc
+    finally:
         if tmp_path is not None:
             tmp_path.unlink(missing_ok=True)
-        raise ValidationError(f"Could not save build profile: {exc}") from exc
     return target
 
 

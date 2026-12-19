@@ -520,3 +520,21 @@ code {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+@media (max-width: 520px) {
+  .container {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .check-grid {
+    grid-template-columns: 1fr;
+  }
+  .code-box {
+    white-space: pre;
+    word-break: normal;
+    overflow-x: auto;
+  }
+  section[id] {
+    scroll-margin-top: 112px;
+  }
+}

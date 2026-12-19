@@ -291,3 +291,21 @@ def test_cli_default_runner_and_entrypoints(
         "show",
         "exec",
     ]
+
+
+def test_cli_handles_oserror_cleanly(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    script = tmp_path / "app.py"
+    script.write_text("print('hi')\n", encoding="utf-8")
+    profile = save_profile(BuildConfig(script_path=str(script)), tmp_path / "p.json")
+
+    def boom_version(*_args: object, **_kwargs: object) -> Path:
+        raise OSError("read-only workdir")
+
+    monkeypatch.setattr("pyexe_builder.core.cli.write_version_info_file", boom_version)
+    out, err = io.StringIO(), io.StringIO()
+    code = run_cli(["--build", str(profile)], stdout=out, stderr=err, platform_name="win32")
+    assert code == 1
+    assert "read-only workdir" in err.getvalue()

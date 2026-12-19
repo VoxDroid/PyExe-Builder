@@ -19,9 +19,9 @@ from pyexe_builder.core.validation import ValidationError, sanitize_app_name
 from pyexe_builder.core.version_info import write_version_info_file
 
 
-def build_arg_parser() -> argparse.ArgumentParser:
+def build_arg_parser(*, prog: str = "pyexe-builder") -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="pyexe-builder",
+        prog=prog,
         description="Precision PyQt6 desktop workbench and headless CLI for PyInstaller 6+.",
     )
     group = parser.add_mutually_exclusive_group()
@@ -58,6 +58,7 @@ def run_cli(
     stderr: TextIO | None = None,
     runner: SubprocessBuildRunner | None = None,
     platform_name: str | None = None,
+    prog: str = "pyexe-builder",
 ) -> int | None:
     """Execute CLI subcommands if flags are provided; return None to launch the GUI."""
     out = _safe_stream(stdout, sys.stdout)
@@ -65,7 +66,7 @@ def run_cli(
     if not argv:
         return None
 
-    parser = build_arg_parser()
+    parser = build_arg_parser(prog=prog)
     try:
         with redirect_stdout(out), redirect_stderr(err):
             args = parser.parse_args(list(argv))
@@ -145,6 +146,9 @@ def run_cli(
     except ValidationError as exc:
         err.write(f"ERROR: {exc}\n")
         return 2
+    except OSError as exc:
+        err.write(f"ERROR: {exc}\n")
+        return 1
     finally:
         if version_file is not None:
             version_file.unlink(missing_ok=True)
@@ -153,5 +157,5 @@ def run_cli(
 def main(argv: Sequence[str] | None = None) -> int:
     """Console entry point for `pyexe-builder-cli`."""
     raw = list(sys.argv[1:] if argv is None else argv)
-    code = run_cli(raw if raw else ["--help"])
+    code = run_cli(raw if raw else ["--help"], prog="pyexe-builder-cli")
     return 0 if code is None else code

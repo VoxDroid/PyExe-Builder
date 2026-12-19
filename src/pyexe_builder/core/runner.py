@@ -15,18 +15,33 @@ from pyexe_builder.core.validation import is_safe_package_spec
 
 LogCallback = Callable[[str, str], None]
 
-_STRIPPED_ENV_KEYS = (
-    "PYTHONPATH",
-    "PYTHONSTARTUP",
-    "PYTHONHOME",
-    "LD_PRELOAD",
-    "DYLD_INSERT_LIBRARIES",
+_STRIPPED_ENV_KEYS = frozenset(
+    {
+        "PYTHONPATH",
+        "PYTHONSTARTUP",
+        "PYTHONHOME",
+        "PYTHONINSPECT",
+        "PYTHONEXECUTABLE",
+        "LD_PRELOAD",
+        "LD_LIBRARY_PATH",
+        "LD_AUDIT",
+        "DYLD_INSERT_LIBRARIES",
+        "DYLD_LIBRARY_PATH",
+        "DYLD_FRAMEWORK_PATH",
+    }
 )
 
 
-def _sanitized_env() -> dict[str, str]:
+def _sanitized_env(*, strip_pip: bool = False) -> dict[str, str]:
     """Return a copy of os.environ with Python/loader hijack variables removed."""
-    env = {k: v for k, v in os.environ.items() if k not in _STRIPPED_ENV_KEYS}
+    env: dict[str, str] = {}
+    for key, value in os.environ.items():
+        upper = key.upper()
+        if upper in _STRIPPED_ENV_KEYS:
+            continue
+        if strip_pip and upper.startswith("PIP_"):
+            continue
+        env[key] = value
     env["PYTHONSAFEPATH"] = "1"
     return env
 
@@ -44,6 +59,8 @@ def _terminate_process_tree(proc: subprocess.Popen[str], *, force: bool = False)
                         check=False,
                         timeout=5,
                     )
+                else:
+                    proc.kill()
             else:
                 ctrl_break = getattr(signal, "CTRL_BREAK_EVENT", None)
                 if ctrl_break is not None:
@@ -242,7 +259,7 @@ def install_requirements_subprocess(
     """Install explicitly approved PyPI dependencies via cancellable pip subprocess."""
     py_exe = resolve_python_executable(python_executable or "")
     failed: list[str] = []
-    env = _sanitized_env()
+    env = _sanitized_env(strip_pip=True)
     for dep in deps:
         if cancel_check is not None and cancel_check():
             if on_log is not None:
@@ -282,18 +299,23 @@ def install_requirements_subprocess(
         deadline = time.monotonic() + timeout_seconds
         cancelled = False
         timed_out = False
-        while proc.poll() is None:
-            if cancel_check is not None and cancel_check():
-                _terminate_process_tree(proc, force=True)
-                cancelled = True
+        stdout_text = ""
+        stderr_text = ""
+        while True:
+            try:
+                stdout_text, stderr_text = proc.communicate(timeout=0.05)
                 break
-            if time.monotonic() >= deadline:
-                _terminate_process_tree(proc, force=True)
-                timed_out = True
-                break
-            time.sleep(0.05)
-
-        stdout_text, stderr_text = proc.communicate()
+            except subprocess.TimeoutExpired:
+                if cancel_check is not None and cancel_check():
+                    _terminate_process_tree(proc, force=True)
+                    cancelled = True
+                    stdout_text, stderr_text = proc.communicate()
+                    break
+                if time.monotonic() >= deadline:
+                    _terminate_process_tree(proc, force=True)
+                    timed_out = True
+                    stdout_text, stderr_text = proc.communicate()
+                    break
         if cancelled:
             if on_log is not None:
                 on_log("Dependency installation cancelled.", "WARNING")
