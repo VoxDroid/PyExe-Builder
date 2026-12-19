@@ -124,6 +124,12 @@ class _FakePipProc:
     def terminate(self) -> None:
         self.terminated = True
 
+    def __enter__(self) -> _FakePipProc:
+        return self
+
+    def __exit__(self, *_args: object) -> None:
+        return None
+
 
 def test_install_requirements_subprocess(monkeypatch: pytest.MonkeyPatch) -> None:
     seen_cmds: list[list[str]] = []
@@ -267,6 +273,7 @@ def test_runner_terminate_process_tree_and_edge_branches(
     # Windows non-force (no CTRL_BREAK_EVENT, CTRL_BREAK_EVENT success, CTRL_BREAK_EVENT OSError)
     fp = FakeProc()
     monkeypatch.setattr(os, "name", "nt")
+    monkeypatch.setattr(signal, "CTRL_BREAK_EVENT", None, raising=False)
     _terminate_process_tree(fp, force=False)  # type: ignore[arg-type]
     assert fp.terminated
 

@@ -557,7 +557,7 @@ def test_main_window_drag_drop_profiles_export_and_open_output(
 
     monkeypatch.setattr(QDesktopServices, "openUrl", _fake_open_url)
     win._open_output_folder()
-    assert opened_urls == [str(subdir)]
+    assert [Path(p) for p in opened_urls] == [subdir]
 
     monkeypatch.setattr(QDesktopServices, "openUrl", lambda _u: False)
     win._open_output_folder()
