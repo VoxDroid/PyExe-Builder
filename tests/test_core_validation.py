@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -92,10 +93,11 @@ def test_parse_data_entries_and_drive_letter_safety(tmp_path: Path) -> None:
     assert win_warn == []
 
     # Source path containing colon on POSIX is rejected cleanly
-    colon_file = tmp_path / "a:b.txt"
-    colon_file.write_text("x", encoding="utf-8")
-    _, colon_warn = parse_data_entries((str(colon_file),), base_dir=tmp_path, separator=":")
-    assert len(colon_warn) == 1
+    if sys.platform != "win32":
+        colon_file = tmp_path / "a:b.txt"
+        colon_file.write_text("x", encoding="utf-8")
+        _, colon_warn = parse_data_entries((str(colon_file),), base_dir=tmp_path, separator=":")
+        assert len(colon_warn) == 1
 
 
 def test_parse_requirements_file_strict_security(tmp_path: Path) -> None:
@@ -234,12 +236,25 @@ def test_validation_extra_edge_branches(
     assert deps == []
     assert len(skipped) == 1
 
-    # Source path containing colon on POSIX with valid dest triggers unsupported-separator warning
-    colon_file = tmp_path / "x:y.txt"
-    colon_file.write_text("1", encoding="utf-8")
-    # Pass via relative name with no separator in raw item? Use symlink pointing to colon_file
-    link = tmp_path / "clean_link.txt"
-    link.symlink_to(colon_file)
-    fmt, warns = parse_data_entries((str(link),), base_dir=tmp_path, separator=":")
+    # Source path containing unsupported separator triggers warning (cross-platform via monkeypatch)
+    clean_file = tmp_path / "normal.txt"
+    clean_file.write_text("1", encoding="utf-8")
+    orig_resolve = Path.resolve
+
+    def _fake_resolve(self: Path, strict: bool = False) -> Path:
+        if self.name == "normal.txt":
+            return Path("/tmp/bad:path/normal.txt")
+        return orig_resolve(self, strict=strict)
+
+    orig_exists = Path.exists
+
+    def _fake_exists(self: Path) -> bool:
+        if str(self) == "/tmp/bad:path/normal.txt":
+            return True
+        return orig_exists(self)
+
+    monkeypatch.setattr(Path, "resolve", _fake_resolve)
+    monkeypatch.setattr(Path, "exists", _fake_exists)
+    fmt, warns = parse_data_entries((str(clean_file),), base_dir=tmp_path, separator=":")
     assert fmt == []
     assert any("unsupported separator" in w for w in warns)

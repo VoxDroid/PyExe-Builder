@@ -207,12 +207,23 @@ def test_runner_terminate_process_tree_and_edge_branches(
 
     # POSIX killpg fallback to terminate/kill on OSError
     monkeypatch.setattr(os, "name", "posix")
-    monkeypatch.setattr(os, "getpgid", lambda _pid: (_ for _ in ()).throw(ProcessLookupError()))
+    monkeypatch.setattr(
+        os, "getpgid", lambda _pid: (_ for _ in ()).throw(ProcessLookupError()), raising=False
+    )
+    monkeypatch.setattr(os, "killpg", lambda _pg, _sig: None, raising=False)
     fp2 = FakeProc()
     _terminate_process_tree(fp2, force=False)  # type: ignore[arg-type]
     assert fp2.terminated
     _terminate_process_tree(fp2, force=True)  # type: ignore[arg-type]
     assert fp2.killed
+
+    # POSIX when getpgid/killpg unavailable
+    monkeypatch.setattr(os, "getpgid", None, raising=False)
+    fp3 = FakeProc()
+    _terminate_process_tree(fp3, force=False)  # type: ignore[arg-type]
+    assert fp3.terminated
+    _terminate_process_tree(fp3, force=True)  # type: ignore[arg-type]
+    assert fp3.killed
 
     # Exception swallowed cleanly
     class BoomProc(FakeProc):

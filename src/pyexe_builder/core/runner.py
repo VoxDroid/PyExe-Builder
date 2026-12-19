@@ -31,10 +31,16 @@ def _terminate_process_tree(proc: subprocess.Popen[str], *, force: bool = False)
             else:
                 proc.terminate()
         else:
-            sig = signal.SIGKILL if force else signal.SIGTERM
+            sig = getattr(signal, "SIGKILL", signal.SIGTERM) if force else signal.SIGTERM
+            getpgid = getattr(os, "getpgid", None)
+            killpg = getattr(os, "killpg", None)
             try:
-                pgid = os.getpgid(proc.pid)
-                os.killpg(pgid, sig)
+                if callable(getpgid) and callable(killpg):
+                    killpg(getpgid(proc.pid), sig)
+                elif force:
+                    proc.kill()
+                else:
+                    proc.terminate()
             except (ProcessLookupError, PermissionError, OSError):
                 if force:
                     proc.kill()
